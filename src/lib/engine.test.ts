@@ -5,6 +5,7 @@ import { assess, checkValue } from './growth';
 import { ROSTER, childById } from '../data/roster';
 import { sayWeight, sayHeight } from './numbers';
 import { chooseBest } from './choose';
+import { forVoice } from './speech';
 
 const PINKY = 'Pinky Devi, do saal teen mahina, aath kilo teen sau gram, lambai chaurasi... nahi, chaurasi point paanch, maa keh rahi hai do din se dast lag raha hai, ORS de diya, next week follow-up.';
 
@@ -162,5 +163,15 @@ describe('sample children', () => {
       expect(c.ageMonths, c.nameEn).toBeGreaterThanOrEqual(6);
       expect(c.ageMonths, c.nameEn).toBeLessThanOrEqual(36);
     }
+  });
+});
+
+describe('what is sent to the voice', () => {
+  it('respells the name Ravi so it is not read as Sunday, and leaves the real weekday alone', () => {
+    expect(forVoice('रवि कुमार, तीन साल।')).toBe('रवी कुमार, तीन साल।');
+    expect(forVoice('रवि का वज़न और लंबाई बोलिए।')).toBe('रवी का वज़न और लंबाई बोलिए।');
+    expect(forVoice('रवि, ठीक है।')).toBe('रवी, ठीक है।');
+    expect(forVoice('आज रविवार है।')).toBe('आज रविवार है।');
+    expect(forVoice('पिंकी देवी, आठ किलो।')).toBe('पिंकी देवी, आठ किलो।');
   });
 });

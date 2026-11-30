@@ -8,7 +8,7 @@ which zone the child is in and what to do next. No typing, no English, hands fre
 
 Built for *India Runs on Voice* (Scaler × Wispr Flow, 2026). Theme: Healthcare access.
 
-**Live:** https://darz-sepia.vercel.app (open in Chrome or Edge; on a phone, use the menu to add it to the home screen)
+**Live:** https://darz.qwee.ai (open in Chrome or Edge; on a phone, use the menu to add it to the home screen)
 
 ## Run it
 

@@ -134,11 +134,22 @@ export const hasHindiVoice = () => voices.some((v) => /^hi([-_]|$)/i.test(v.lang
 let slow = false;
 export const setSlow = (s: boolean) => { slow = s; };
 
+// Words some Hindi voices read wrongly, with a spelling that makes them say what we mean.
+// Apple's Hindi voice (Mac, iPhone, iPad) reads the name "रवि" as the weekday short form and says
+// "रविवार" (Sunday). Spelled "रवी" it says the name. The screen still shows "रवि".
+const SAY_AS: [RegExp, string][] = [
+  [/रवि(?![\u0900-\u097F])/g, 'रवी'],
+];
+/** The same line, respelled only where a voice would otherwise mispronounce it. */
+export function forVoice(text: string): string {
+  return SAY_AS.reduce((t, [from, to]) => t.replace(from, to), text);
+}
+
 /** Says one line of Hindi and resolves when it has finished (or when it clearly never will). */
 export function speak(text: string): Promise<void> {
   if (!canSpeak() || !text) return Promise.resolve();
   return new Promise((resolve) => {
-    const u = new SpeechSynthesisUtterance(text);
+    const u = new SpeechSynthesisUtterance(forVoice(text));
     u.lang = 'hi-IN';
     const v = voices.find((x) => /^hi([-_]|$)/i.test(x.lang));
     if (v) u.voice = v;
