@@ -51,6 +51,9 @@ When it mishears:
 - **Two children with the same name:** it asks by age ("do saal wali?"), never by spelling.
 - **A number that cannot be right:** it shows last month's value and asks for only that number again.
   If she says the same number twice, it accepts it: she knows the child, Darz does not.
+- **Two numbers that sound alike** (पैंतीस / पैंतालीस, चौहत्तर / चौरासी): it asks the recogniser for its
+  other guesses and keeps the one that fits this child's last weight and height. A correction she
+  speaks afterwards is always taken exactly as heard.
 - **A missing number:** it asks for only that one.
 - **No microphone, no permission, or no internet:** it says so plainly and offers a text box.
 - **Still unsure after two tries:** nothing is saved. Darz never guesses a number.
@@ -65,10 +68,12 @@ Everything runs in the browser. There is no server and there are no third-party 
 | Speech out | The device's own Hindi voice | `src/lib/speech.ts` |
 | Understanding | Rule-based parser for Hindi number words, units, corrections and yes/no, in Devanagari and Roman | `src/lib/parse.ts`, `text.ts`, `numbers.ts` |
 | Which child | Fuzzy match against the worker's own short list, never an open dictionary | `src/lib/match.ts` |
+| Close-sounding numbers | Picks between the recogniser's guesses using the child's last visit | `src/lib/choose.ts` |
 | Growth zone | WHO 2006 weight-for-length / weight-for-height tables, bundled | `src/lib/growth.ts`, `src/data/who.ts` |
 | Repair loop | One function decides the next screen from what is known | `nextView` in `src/App.tsx` |
 | Storage | On the device (`localStorage`) | `src/lib/store.ts` |
 | Motion | GSAP | `src/ui/bits.tsx`, screens |
+| App on the phone | Installable (PWA): home-screen icon, opens with no browser bar, app shell opens offline, screen stays awake | `public/manifest.webmanifest`, `public/sw.js`, `src/lib/app.ts` |
 
 The parser is deliberately not an LLM: the same sentence always gives the same record, it can be
 tested, it works with no key, and it cannot invent a number.
@@ -79,16 +84,22 @@ tested, it works with no key, and it cannot invent a number.
 npm test
 ```
 
-16 tests cover the parser, name matching, WHO zones and read-back, including the three
-must-pass sentences from our Round 1 prototype prompt.
+21 tests cover the parser, name matching, WHO zones, read-back and choosing between the
+recogniser's guesses, including the three must-pass sentences from our Round 1 prototype prompt.
 
 ## What is real and what is not
 
 - **Real:** listening, understanding, read-back, corrections, checks against last month, WHO zones, saving on the device.
-- **Sample data:** the worker and the twelve children are made up. Their "last month" values are seeded.
+- **Sample data:** the worker and the twelve children are made up. Their "last month" weights and
+  heights were each checked against the WHO standards for age and sex, and the group is shaped like
+  NFHS-5: 4 of 12 short for their age, 2 of 12 thin for their height (see `src/data/roster.ts`).
 - **A replica:** the form screen imitates a government growth-monitoring form. Writing into the real
   Poshan Tracker app is the product plan, not this prototype.
-- **Needs internet:** Chrome's speech recognition. Records save offline; listening does not yet.
+- **Needs internet:** Chrome's speech recognition. The app opens and records save offline; listening does not yet.
+- **Speech engine:** the browser's free recogniser is the weakest part, and it is replaceable: all
+  listening goes through one function in `src/lib/speech.ts`. The planned upgrade is the Wispr Flow
+  voice API (Hindi, with the child roster passed as dictionary context), which needs approved access
+  and a key, so it is not in this keyless build.
 - **Hindi only for now:** Bhojpuri and Marathi number forms are partly understood, but not tuned.
 - **Browser support:** speech recognition works in Chrome and Edge. Elsewhere the app falls back to typing.
 

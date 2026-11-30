@@ -60,7 +60,7 @@ export function Home({ toast, onSpeak, onChild, onDone, onProfile, onSummary }: 
         )}
       </button>
 
-      <div className="scroll pad" style={{ paddingTop: 18, paddingBottom: 12, display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div className="scroll pad" style={{ paddingTop: 18, paddingBottom: 'calc(112px + env(safe-area-inset-bottom))', display: 'flex', flexDirection: 'column', gap: 16 }}>
         {left.length > 0 && (
           <div data-in style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <span className="label">बाकी · {left.length}</span>
@@ -96,10 +96,14 @@ export function Home({ toast, onSpeak, onChild, onDone, onProfile, onSummary }: 
         )}
       </div>
 
-      <div className="dock" data-in>
-        <button onClick={onSpeak} aria-label="छूकर बोलिए" className="halo press"><Orb mode="idle" /></button>
-        <span style={{ marginTop: 12, fontSize: 23, fontWeight: 800, lineHeight: 1.25 }}>छूकर बोलिए</span>
-        <span className="muted" style={{ fontSize: 16 }}>नाम · वज़न · लंबाई, एक साथ</span>
+      <div className="fab-wrap" data-in>
+        <button onClick={onSpeak} className="fab press" aria-label="छूकर बोलिए: नाम, वज़न, लंबाई एक साथ">
+          <Orb size={60} mode="idle" />
+          <span style={{ display: 'flex', flexDirection: 'column' }}>
+            <span style={{ fontSize: 21, fontWeight: 800, lineHeight: 1.2 }}>छूकर बोलिए</span>
+            <span className="muted" style={{ fontSize: 14, lineHeight: 1.3 }}>नाम · वज़न · लंबाई, एक साथ</span>
+          </span>
+        </button>
       </div>
     </div>
   );

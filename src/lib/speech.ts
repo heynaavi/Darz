@@ -26,9 +26,11 @@ export const canListen = () => typeof window !== 'undefined' && !!SR();
 export const canSpeak = () => typeof window !== 'undefined' && 'speechSynthesis' in window;
 
 export interface ListenResult { text: string; error?: 'denied' | 'no-speech' | 'network' | 'other' }
+/** Given the recogniser's guesses, best first, returns the one to keep. */
+export type Chooser = (guesses: string[]) => string;
 export interface ListenHandle { done: Promise<ListenResult>; stop(): void }
 
-export function listen(onInterim: (t: string) => void, onSound?: (on: boolean) => void, maxMs = 20000): ListenHandle {
+export function listen(onInterim: (t: string) => void, onSound?: (on: boolean) => void, maxMs = 20000, choose?: Chooser): ListenHandle {
   const Ctor = SR();
   if (!Ctor) return { done: Promise.resolve({ text: '', error: 'other' }), stop() {} };
   const rec = new Ctor();
@@ -36,8 +38,10 @@ export function listen(onInterim: (t: string) => void, onSound?: (on: boolean) =
   rec.lang = 'hi-IN';
   rec.interimResults = true;
   rec.continuous = false;
-  rec.maxAlternatives = 1;
+  rec.maxAlternatives = choose ? 5 : 1;
   let finalText = '';
+  // Each finished stretch of speech, with every guess the recogniser offered for it.
+  const parts: string[][] = [];
   let interim = '';
   let error: ListenResult['error'];
   const done = new Promise<ListenResult>((resolve) => {
@@ -46,7 +50,12 @@ export function listen(onInterim: (t: string) => void, onSound?: (on: boolean) =
       interim = '';
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const r = e.results[i];
-        if (r.isFinal) finalText += r[0].transcript + ' ';
+        if (r.isFinal) {
+          finalText += r[0].transcript + ' ';
+          const guesses: string[] = [];
+          for (let k = 0; k < r.length; k++) guesses.push(r[k].transcript);
+          parts.push(guesses);
+        }
         else interim += r[0].transcript;
       }
       onInterim((finalText + interim).trim());
@@ -63,7 +72,16 @@ export function listen(onInterim: (t: string) => void, onSound?: (on: boolean) =
       window.clearTimeout(timer);
       if (currentRec === rec) currentRec = null;
       onSound?.(false);
-      resolve({ text: (finalText + interim).trim(), error });
+      let text = (finalText + interim).trim();
+      if (choose && parts.length) {
+        // Build whole-sentence guesses: the nth guess of every stretch, joined.
+        const depth = Math.max(...parts.map((g) => g.length));
+        const whole: string[] = [];
+        for (let k = 0; k < depth; k++) whole.push((parts.map((g) => g[Math.min(k, g.length - 1)]).join(' ') + ' ' + interim).trim());
+        const picked = choose(Array.from(new Set(whole)));
+        if (picked && picked !== text) { text = picked; onInterim(text); }
+      }
+      resolve({ text, error });
     };
     try { rec.start(); } catch { resolve({ text: '', error: 'other' }); }
   });

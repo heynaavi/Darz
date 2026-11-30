@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ROSTER, childById } from '../data/roster';
 import { parseUtterance } from '../lib/parse';
 import { matchChild } from '../lib/match';
+import { chooseBest } from '../lib/choose';
 import { fmt } from '../lib/numbers';
 import { listen, speak, beep, canListen, newToken, live, cancelVoice, type ListenHandle } from '../lib/speech';
 import { Icon, Orb, Pop, useScreenIn } from '../ui/bits';
@@ -51,7 +52,10 @@ export function Listen({ purpose, draft, feed, onText, onCancel, setSink }: {
       if (!navigator.onLine) { setPhase('offline'); return; }
       beep('start');
       setPhase('listening');
-      const h = listen(setText, setLoud);
+      const hint = purpose === 'weight' || purpose === 'height' ? purpose : undefined;
+      // When she is re-saying a number she has just corrected, take her words exactly as heard.
+      const literal = hint !== undefined && draft[hint] !== undefined;
+      const h = listen(setText, setLoud, 20000, literal ? undefined : (g) => chooseBest(g, { roster: ROSTER, child, hint }));
       handle.current = h;
       const r = await h.done;
       if (!live(t)) return;

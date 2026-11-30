@@ -4,6 +4,7 @@ import { matchChild, pickCandidate } from './match';
 import { assess, checkValue } from './growth';
 import { ROSTER, childById } from '../data/roster';
 import { sayWeight, sayHeight } from './numbers';
+import { chooseBest } from './choose';
 
 const PINKY = 'Pinky Devi, do saal teen mahina, aath kilo teen sau gram, lambai chaurasi... nahi, chaurasi point paanch, maa keh rahi hai do din se dast lag raha hai, ORS de diya, next week follow-up.';
 
@@ -129,5 +130,34 @@ describe('reading numbers back', () => {
   it('what Darj says can be understood by Darj', () => {
     for (const w of [8.3, 12.8, 9.25, 10, 14.05]) expect(parseUtterance(sayWeight(w)).weight).toBe(Math.round(w * 100) / 100);
     for (const h of [84.5, 93, 103.5, 69]) expect(parseUtterance(sayHeight(h)).height).toBe(h);
+  });
+});
+
+describe('choosing between the recogniser\'s guesses', () => {
+  const ravi = ROSTER.find((c) => c.id === 'c03')!; // last visit 12.6 kg, 93.0 cm
+  it('keeps the guess whose numbers fit the child', () => {
+    const picked = chooseBest(['रवि बारह किलो आठ सौ ग्राम लंबाई तिरासी', 'रवि बारह किलो आठ सौ ग्राम लंबाई तिरानवे'], { roster: ROSTER });
+    expect(picked).toContain('तिरानवे');
+  });
+  it('fixes a close-sounding number when only that field is asked', () => {
+    expect(chooseBest(['83', '93'], { roster: ROSTER, child: ravi, hint: 'height' })).toBe('93');
+  });
+  it('prefers a guess that names a child on the roster', () => {
+    expect(chooseBest(['हवा 12.8 किलो लंबाई 93', 'रवि 12.8 किलो लंबाई 93'], { roster: ROSTER })).toContain('रवि');
+  });
+  it('keeps the first guess on a tie, and never second-guesses a plain yes', () => {
+    expect(chooseBest(['रवि 12.8 किलो लंबाई 93', 'रवि 12.7 किलो लंबाई 93'], { roster: ROSTER })).toContain('12.8');
+    expect(chooseBest(['हाँ', 'हाँ 13 किलो'], { roster: ROSTER, child: ravi })).toBe('हाँ');
+  });
+});
+
+describe('sample children', () => {
+  it('every child has a believable last visit by the WHO tables', () => {
+    for (const c of ROSTER) {
+      const a = assess(c.sex, c.ageMonths, c.last.weight, c.last.height);
+      expect(a, c.nameEn).not.toBeNull();
+      expect(a!.z, c.nameEn).toBeGreaterThan(-3);
+      expect(a!.z, c.nameEn).toBeLessThan(0.5);
+    }
   });
 });

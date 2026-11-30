@@ -4,6 +4,7 @@ import { store, useStore, todays } from '../lib/store';
 import { ZONES } from '../lib/zones';
 import { speak, cancelVoice, newToken, canListen, hasHindiVoice, setSlow } from '../lib/speech';
 import { Icon, WorkerFace, useScreenIn } from '../ui/bits';
+import { useInstall } from '../lib/app';
 
 export function Profile({ onBack }: { onBack(): void }) {
   const ref = useScreenIn<HTMLDivElement>();
@@ -12,6 +13,7 @@ export function Profile({ onBack }: { onBack(): void }) {
   const n = (z: string) => recs.filter((r) => r.zone === z).length;
   const [checked, setChecked] = useState(false);
   const say = (t: string) => { cancelVoice(); newToken(); return speak(t); };
+  const app = useInstall();
 
   return (
     <div className="screen" ref={ref} style={{ background: 'linear-gradient(180deg, #ECEBFA 0%, #F7F5F0 34%)' }}>
@@ -71,6 +73,20 @@ export function Profile({ onBack }: { onBack(): void }) {
           <div className="note pad" data-in style={{ margin: '12px 22px 0' }}>
             {canListen() ? 'सुनना: चालू है।' : 'सुनना: इस ब्राउज़र में नहीं चलता। Chrome में खोलिए।'}{' '}
             {hasHindiVoice() ? 'हिंदी आवाज़: मिल गई।' : 'हिंदी आवाज़: इस फ़ोन में नहीं मिली, इसलिए आवाज़ अलग लग सकती है।'}
+          </div>
+        )}
+
+        {app.state !== 'no' && (
+          <div className="card" data-in style={{ margin: '16px 22px 0', padding: '14px 16px', display: 'flex', alignItems: 'center', gap: 12 }}>
+            <Icon name="phone" size={26} color="var(--brand)" weight={1.8} />
+            <span style={{ flex: 1 }}>
+              <span style={{ display: 'block', fontSize: 16, fontWeight: 700 }}>{app.state === 'done' ? 'दर्ज फ़ोन में लगा है' : 'दर्ज को फ़ोन में लगाइए'}</span>
+              <span className="sub" style={{ display: 'block' }}>
+                {app.state === 'done' ? 'होम स्क्रीन से सीधे खुलता है।' : app.state === 'ios' ? 'नीचे “शेयर” छूकर “होम स्क्रीन में जोड़ें” चुनिए।' : 'होम स्क्रीन पर ऐप की तरह खुलेगा।'}
+              </span>
+            </span>
+            {app.state === 'can' && <button className="btn ink" style={{ minHeight: 44, fontSize: 16, padding: '0 18px', borderRadius: 14 }} onClick={app.install}>लगाएँ</button>}
+            {app.state === 'done' && <Icon name="check" size={20} color="#2E8B57" weight={3} />}
           </div>
         )}
 
