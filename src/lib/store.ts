@@ -1,0 +1,72 @@
+// Records live on the phone, so a visit is never lost to a dead signal.
+import { useSyncExternalStore } from 'react';
+import type { Zone } from './growth';
+
+export interface Rec {
+  childId: string;
+  date: string;
+  weight: number;
+  height: number;
+  notes: string[];
+  followUp?: string;
+  zone: Zone;
+  z: number;
+  sd3: number;
+  sd2: number;
+  referral?: 'done' | 'tomorrow';
+  at: number;
+}
+
+interface State { records: Rec[]; slow: boolean }
+
+const KEY = 'darz.v1';
+const empty: State = { records: [], slow: true };
+
+function read(): State {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) return { ...empty, ...JSON.parse(raw) };
+  } catch { /* private mode or bad data: start clean */ }
+  return empty;
+}
+
+let state: State = read();
+const subs = new Set<() => void>();
+const emit = () => {
+  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* storage full or blocked */ }
+  subs.forEach((f) => f());
+};
+
+export const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+export const store = {
+  get: () => state,
+  subscribe: (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; },
+  save(rec: Rec) {
+    state = { ...state, records: [...state.records.filter((r) => !(r.childId === rec.childId && r.date === rec.date)), rec] };
+    emit();
+  },
+  setReferral(childId: string, referral: 'done' | 'tomorrow') {
+    state = { ...state, records: state.records.map((r) => (r.childId === childId && r.date === today() ? { ...r, referral } : r)) };
+    emit();
+  },
+  setSlow(slow: boolean) { state = { ...state, slow }; emit(); },
+  reset() { state = { ...empty, slow: state.slow }; emit(); },
+};
+
+export const useStore = () => useSyncExternalStore(store.subscribe, store.get);
+export const todays = (s: State) => s.records.filter((r) => r.date === today());
+
+const DAYS = ['रविवार', 'सोमवार', 'मंगलवार', 'बुधवार', 'गुरुवार', 'शुक्रवार', 'शनिवार'];
+const MONTHS = ['जनवरी', 'फ़रवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर'];
+export const todayHi = () => {
+  const d = new Date();
+  return `${DAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+};
+export const inDaysHi = (n: number) => {
+  const d = new Date(Date.now() + n * 86400000);
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+};

@@ -1,0 +1,33 @@
+import type { Field } from './lib/parse';
+export type { Field };
+
+/** A visit being put together: what has been understood so far, and what is still missing. */
+export interface Draft {
+  childId?: string;
+  candidates?: string[];
+  weight?: number;
+  height?: number;
+  notes: string[];
+  followUp?: string;
+  low: Field[];
+  /** A value she has now said twice, so it is accepted even though it looks unusual. */
+  accepted: Partial<Record<Field, number>>;
+  tries: { name: number; weight: number; height: number; check: number };
+}
+
+export const emptyDraft = (childId?: string): Draft => ({
+  childId, notes: [], low: [], accepted: {}, tries: { name: 0, weight: 0, height: 0, check: 0 },
+});
+
+export type View =
+  | { name: 'home'; toast?: string }
+  | { name: 'listen'; purpose: 'visit' | 'name' | Field; draft: Draft; feed?: string }
+  | { name: 'which'; draft: Draft }
+  | { name: 'check'; field: Field; draft: Draft }
+  | { name: 'confirm'; draft: Draft }
+  | { name: 'result'; childId: string }
+  | { name: 'summary' }
+  | { name: 'form' }
+  | { name: 'profile' };
+
+export type Sink = (text: string) => void;

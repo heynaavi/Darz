@@ -1,0 +1,54 @@
+// Growth zone from the WHO 2006 standards, and sanity checks against last month's record.
+import { WFL, WFH, type Lms } from '../data/who';
+import type { Child } from '../data/roster';
+
+export type Zone = 'red' | 'yellow' | 'green';
+
+export interface Assessment {
+  zone: Zone;
+  z: number;
+  /** Weight at -3 SD and -2 SD for this child's length: the red and yellow lines. */
+  sd3: number;
+  sd2: number;
+  median: number;
+}
+
+function lmsAt(table: Lms[], cm: number): { l: number; m: number; s: number } | null {
+  const lo = table[0][0];
+  const hi = table[table.length - 1][0];
+  if (cm < lo || cm > hi) return null;
+  const pos = (cm - lo) / 0.5;
+  const i = Math.min(Math.floor(pos), table.length - 2);
+  const f = pos - i;
+  const a = table[i];
+  const b = table[i + 1];
+  return { l: a[1] + (b[1] - a[1]) * f, m: a[2] + (b[2] - a[2]) * f, s: a[3] + (b[3] - a[3]) * f };
+}
+
+const weightAt = (x: { l: number; m: number; s: number }, z: number) => x.m * Math.pow(1 + x.l * x.s * z, 1 / x.l);
+
+/** Under 24 months WHO measures lying length; from 24 months, standing height. */
+export function assess(sex: 'F' | 'M', ageMonths: number, kg: number, cm: number): Assessment | null {
+  const table = (ageMonths < 24 ? WFL : WFH)[sex];
+  const x = lmsAt(table, cm);
+  if (!x) return null;
+  const z = (Math.pow(kg / x.m, x.l) - 1) / (x.l * x.s);
+  const sd3 = weightAt(x, -3);
+  const sd2 = weightAt(x, -2);
+  const zone: Zone = kg < sd3 ? 'red' : kg < sd2 ? 'yellow' : 'green';
+  return { zone, z, sd3, sd2, median: x.m };
+}
+
+export type Check = { ok: true } | { ok: false; reason: 'range' | 'jump'; last?: number };
+
+export function checkValue(child: Child, field: 'weight' | 'height', v: number): Check {
+  if (field === 'weight') {
+    if (v < 2 || v > 25) return { ok: false, reason: 'range', last: child.last.weight };
+    const d = Math.abs(v - child.last.weight);
+    if (d > 1 || d / child.last.weight > 0.1) return { ok: false, reason: 'jump', last: child.last.weight };
+    return { ok: true };
+  }
+  if (v < 45 || v > 120) return { ok: false, reason: 'range', last: child.last.height };
+  if (v < child.last.height - 1 || v > child.last.height + 4) return { ok: false, reason: 'jump', last: child.last.height };
+  return { ok: true };
+}

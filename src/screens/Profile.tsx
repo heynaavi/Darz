@@ -1,0 +1,85 @@
+import { useState } from 'react';
+import { ROSTER, WORKER } from '../data/roster';
+import { store, useStore, todays } from '../lib/store';
+import { ZONES } from '../lib/zones';
+import { speak, cancelVoice, newToken, canListen, hasHindiVoice, setSlow } from '../lib/speech';
+import { Icon, WorkerFace, useScreenIn } from '../ui/bits';
+
+export function Profile({ onBack }: { onBack(): void }) {
+  const ref = useScreenIn<HTMLDivElement>();
+  const s = useStore();
+  const recs = todays(s);
+  const n = (z: string) => recs.filter((r) => r.zone === z).length;
+  const [checked, setChecked] = useState(false);
+  const say = (t: string) => { cancelVoice(); newToken(); return speak(t); };
+
+  return (
+    <div className="screen" ref={ref} style={{ background: 'linear-gradient(180deg, #ECEBFA 0%, #F7F5F0 34%)' }}>
+      <div className="pad" data-in style={{ paddingTop: 24 }}>
+        <button className="round press" onClick={() => { cancelVoice(); onBack(); }} aria-label="वापस"><Icon name="back" size={22} weight={2.4} /></button>
+      </div>
+      <div className="scroll" style={{ paddingBottom: 20 }}>
+        <div className="pad" data-in style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
+          <span style={{ borderRadius: '50%', boxShadow: '0 0 0 4px #fff, 0 10px 24px rgba(42,42,122,.18)', display: 'block' }}><WorkerFace size={92} /></span>
+          <h1 style={{ marginTop: 12, fontSize: 28, fontWeight: 800, lineHeight: 1.25 }}>{WORKER.nameHi}</h1>
+          <span className="muted" style={{ fontSize: 16 }}>आंगनवाड़ी कार्यकर्ता · केंद्र {WORKER.centreHi}</span>
+        </div>
+
+        <div className="card" data-in style={{ margin: '18px 22px 0', padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <span className="label">आज</span>
+          <span style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+            <span style={{ fontSize: 44, fontWeight: 800, lineHeight: 1, letterSpacing: '-0.02em' }}>{recs.length}</span>
+            <span style={{ fontSize: 20, fontWeight: 600, color: 'var(--ink3)' }}>/ {ROSTER.length}</span>
+            <span className="muted" style={{ fontSize: 16 }}>बच्चे तौले</span>
+          </span>
+          <span style={{ height: 8, borderRadius: 4, background: '#ECE8DF', overflow: 'hidden', display: 'block' }}>
+            <span style={{ display: 'block', height: 8, borderRadius: 4, background: 'var(--ink)', width: `${(recs.length / ROSTER.length) * 100}%` }} />
+          </span>
+          <span style={{ display: 'flex', gap: 16, fontSize: 14, fontWeight: 600, color: 'var(--ink2)' }}>
+            {(['green', 'yellow', 'red'] as const).map((z) => <span key={z} style={{ display: 'flex', alignItems: 'center', gap: 6 }}><i className="dot" style={{ background: ZONES[z].solid }} />{n(z)} {ZONES[z].label}</span>)}
+          </span>
+        </div>
+
+        <div className="card" data-in style={{ margin: '16px 22px 0' }}>
+          <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <span style={{ fontSize: 16, fontWeight: 700 }}>मैं किस भाषा में बोलती हूँ</span>
+            <div className="seg" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
+              <button aria-pressed="true">हिंदी</button>
+              <button aria-pressed="false" disabled>भोजपुरी · जल्द</button>
+              <button aria-pressed="false" disabled>मराठी · जल्द</button>
+            </div>
+          </div>
+          <div className="hr" />
+          <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <span style={{ fontSize: 16, fontWeight: 700 }}>दर्ज कितनी तेज़ बोले</span>
+            <div className="seg" style={{ gridTemplateColumns: '1fr 1fr' }}>
+              <button aria-pressed={s.slow} onClick={() => { store.setSlow(true); setSlow(true); say('अब मैं धीरे बोलूँगी।'); }}>धीरे</button>
+              <button aria-pressed={!s.slow} onClick={() => { store.setSlow(false); setSlow(false); say('अब मैं सामान्य रफ़्तार से बोलूँगी।'); }}>सामान्य</button>
+            </div>
+          </div>
+        </div>
+
+        <div className="pad" data-in style={{ marginTop: 16, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <button className="btn white" style={{ fontSize: 17 }} onClick={() => { setChecked(true); say(`नमस्ते ${WORKER.callHi}। मेरी आवाज़ साफ़ आ रही है?`); }}>
+            <Icon name="speaker" size={22} color="var(--brand)" weight={2} />आवाज़ जाँचें
+          </button>
+          <button className="btn white" style={{ fontSize: 17 }} onClick={() => say('बच्चे को तौलिए। फिर बड़ा बटन छूकर एक साथ बोलिए: बच्चे का नाम, वज़न, और लंबाई। मैं पढ़कर सुनाऊँगी। सही हो तो हाँ बोलिए। ग़लत हो तो नहीं बोलिए, और सही नंबर बता दीजिए।')}>
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="var(--brand)"><path d="M8 5v14l11-7z" /></svg>चलाना सीखें
+          </button>
+        </div>
+        {checked && (
+          <div className="note pad" data-in style={{ margin: '12px 22px 0' }}>
+            {canListen() ? 'सुनना: चालू है।' : 'सुनना: इस ब्राउज़र में नहीं चलता। Chrome में खोलिए।'}{' '}
+            {hasHindiVoice() ? 'हिंदी आवाज़: मिल गई।' : 'हिंदी आवाज़: इस फ़ोन में नहीं मिली, इसलिए आवाज़ अलग लग सकती है।'}
+          </div>
+        )}
+
+        <div className="pad" data-in style={{ marginTop: 20, display: 'flex', justifyContent: 'center' }}>
+          <button className="muted press" style={{ minHeight: 44, fontSize: 16, fontWeight: 700 }} onClick={() => { if (window.confirm('आज के सभी रिकॉर्ड मिटा दें?')) store.reset(); }}>
+            आज के रिकॉर्ड मिटाएँ
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,106 @@
+import { useEffect } from 'react';
+import { ROSTER, WORKER, type Child } from '../data/roster';
+import { useStore, todays, todayHi } from '../lib/store';
+import { ZONES } from '../lib/zones';
+import { showAge, fmt } from '../lib/numbers';
+import { speak, newToken, cancelVoice } from '../lib/speech';
+import { ChildFace, WorkerFace, Icon, Orb, useScreenIn } from '../ui/bits';
+
+export function Home({ toast, onSpeak, onChild, onDone, onProfile, onSummary }: {
+  toast?: string; onSpeak(): void; onChild(c: Child): void; onDone(c: Child): void; onProfile(): void; onSummary(): void;
+}) {
+  const ref = useScreenIn<HTMLDivElement>();
+  const s = useStore();
+  const recs = todays(s);
+  const done = ROSTER.filter((c) => recs.some((r) => r.childId === c.id));
+  const left = ROSTER.filter((c) => !recs.some((r) => r.childId === c.id));
+  const count = (z: string) => recs.filter((r) => r.zone === z).length;
+
+  useEffect(() => {
+    if (!toast) return;
+    newToken();
+    speak(toast);
+    return () => cancelVoice();
+  }, [toast]);
+
+  return (
+    <div className="screen" ref={ref}>
+      <div className="pad" data-in style={{ paddingTop: 26, display: 'flex', alignItems: 'center', gap: 12 }}>
+        <button className="press" onClick={onProfile} aria-label="मेरी प्रोफ़ाइल" style={{ borderRadius: '50%', boxShadow: '0 0 0 2px #fff, 0 0 0 4px #D8D5F3' }}>
+          <WorkerFace />
+        </button>
+        <div style={{ flex: 1 }}>
+          <div className="sub">नमस्ते</div>
+          <div style={{ fontSize: 21, fontWeight: 700, lineHeight: 1.25 }}>{WORKER.callHi}</div>
+        </div>
+        <span className="pill" style={{ background: '#fff', color: 'var(--ink2)', fontSize: 13, fontWeight: 600, boxShadow: 'var(--shadow-s)' }}>
+          <Icon name="check" size={14} color="#2E8B57" weight={3} />फ़ोन में सेव
+        </span>
+      </div>
+
+      {toast && <div className="toast" data-in role="status">{toast}</div>}
+
+      <button className="card press pad" data-in onClick={onSummary} disabled={recs.length === 0}
+        style={{ margin: '18px 22px 0', padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 10, textAlign: 'left', cursor: recs.length ? 'pointer' : 'default' }}>
+        <span className="label" style={{ fontWeight: 600 }}>आज का वज़न · {todayHi()}</span>
+        <span style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+          <span style={{ fontSize: 52, fontWeight: 800, lineHeight: 1, letterSpacing: '-0.02em' }}>{done.length}</span>
+          <span style={{ fontSize: 22, fontWeight: 600, color: 'var(--ink3)' }}>/ {ROSTER.length}</span>
+          <span className="muted" style={{ fontSize: 17 }}>बच्चे हो गए</span>
+        </span>
+        <span style={{ height: 8, borderRadius: 4, background: '#ECE8DF', overflow: 'hidden', display: 'block' }}>
+          <span style={{ display: 'block', height: 8, borderRadius: 4, background: 'var(--ink)', width: `${(done.length / ROSTER.length) * 100}%`, transition: 'width .5s cubic-bezier(.2,.8,.2,1)' }} />
+        </span>
+        {recs.length > 0 && (
+          <span style={{ display: 'flex', gap: 16, fontSize: 14, fontWeight: 600, color: 'var(--ink2)', flexWrap: 'wrap' }}>
+            {(['green', 'yellow', 'red'] as const).filter((z) => count(z) > 0).map((z) => (
+              <span key={z} style={{ display: 'flex', alignItems: 'center', gap: 6 }}><i className="dot" style={{ background: ZONES[z].solid }} />{count(z)} {ZONES[z].label}</span>
+            ))}
+          </span>
+        )}
+      </button>
+
+      <div className="scroll pad" style={{ paddingTop: 18, paddingBottom: 12, display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {left.length > 0 && (
+          <div data-in style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <span className="label">बाकी · {left.length}</span>
+            {left.map((c) => (
+              <button key={c.id} className="rowcard" onClick={() => onChild(c)}>
+                <ChildFace id={c.id} sex={c.sex} size={42} />
+                <span style={{ flex: 1 }}>
+                  <span className="name" style={{ display: 'block' }}>{c.nameHi}</span>
+                  <span className="sub" style={{ display: 'block' }}>{showAge(c.ageMonths)} · पिछली बार {fmt(c.last.weight)} किलो</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+        {done.length > 0 && (
+          <div data-in style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <span className="label">हो गए · {done.length}</span>
+            {done.map((c) => {
+              const r = recs.find((x) => x.childId === c.id)!;
+              const z = ZONES[r.zone];
+              return (
+                <button key={c.id} className="rowcard" onClick={() => onDone(c)}>
+                  <ChildFace id={c.id} sex={c.sex} size={42} />
+                  <span style={{ flex: 1 }}>
+                    <span className="name" style={{ display: 'block' }}>{c.nameHi}</span>
+                    <span className="sub" style={{ display: 'block' }}>{fmt(r.weight)} किलो · {fmt(r.height)} सेमी</span>
+                  </span>
+                  <span className="pill" style={{ background: z.tint, color: z.deep }}><i className="dot" style={{ background: z.solid }} />{z.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      <div className="dock" data-in>
+        <button onClick={onSpeak} aria-label="छूकर बोलिए" className="halo press"><Orb mode="idle" /></button>
+        <span style={{ marginTop: 12, fontSize: 23, fontWeight: 800, lineHeight: 1.25 }}>छूकर बोलिए</span>
+        <span className="muted" style={{ fontSize: 16 }}>नाम · वज़न · लंबाई, एक साथ</span>
+      </div>
+    </div>
+  );
+}
