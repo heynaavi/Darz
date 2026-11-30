@@ -1,14 +1,35 @@
+<p align="center">
+  <img src="public/og.jpg" alt="Darz: say it once, it's recorded. A phone screen reading back a child's weight and height in Hindi." width="100%">
+</p>
+
 # Darz (दर्ज)
 
 **Say it once. It's recorded.** A voice-first growth record for India's anganwadi workers.
 
-An anganwadi worker weighs a child, says the visit once in her own words, hears it read back,
-says "haan", and the growth-monitoring record is filled in. Darz then tells her, out loud,
-which zone the child is in and what to do next. No typing, no English, hands free.
+An anganwadi worker weighs a child, says the visit once in her own Hindi, hears it read back, and says "haan".
+The growth record is filled in, and Darz tells her out loud which zone the child is in and what to do next.
+No typing, no English, hands free.
+
+**[Open the live app →](https://darz.qwee.ai)** &nbsp;·&nbsp; [Run it](#run-it) &nbsp;·&nbsp; [Try it in two minutes](#try-it-in-two-minutes) &nbsp;·&nbsp; [How it works](#how-it-works)
+
+[![docker compose up, checked on every push](https://github.com/heynaavi/Darz/actions/workflows/docker-check.yml/badge.svg)](https://github.com/heynaavi/Darz/actions/workflows/docker-check.yml)
 
 Built for *India Runs on Voice* (Scaler × Wispr Flow, 2026). Theme: Healthcare access.
 
-**Live:** https://darz.qwee.ai (open in Chrome or Edge; on a phone, use the menu to add it to the home screen)
+## Why
+
+Every month an anganwadi worker weighs and measures each child aged six months to three years,
+then types the numbers into a phone app, one field at a time. India has about 14 lakh anganwadi
+centres (13,99,890 working in December 2024, the Poshan Tracker figure given to the Rajya Sabha in March 2025).
+The typing is slow. Speaking is what she already does.
+
+We put this build in the hands of an anganwadi worker in Rajasthan on 30 November 2026.
+
+## What it does
+
+<p align="center">
+  <img src="docs/screens.jpg" alt="Three phone screens: the list of children with a speak button, the read-back of weight and height, and the saved result with a red zone and a referral step." width="100%">
+</p>
 
 ## Run it
 
@@ -16,16 +37,22 @@ Built for *India Runs on Voice* (Scaler × Wispr Flow, 2026). Theme: Healthcare 
 docker compose up
 ```
 
-Open **http://localhost:3000** in **Chrome or Edge**. No `.env` file and no API keys are needed.
-The app uses no environment variables; `.env.example` is there only to say so.
-A GitHub Action (`.github/workflows/docker-check.yml`) runs this same command on a clean Linux machine on every push.
+Then open **http://localhost:3000** in **Chrome or Edge**.
+
+| | |
+|---|---|
+| **One command** | `docker compose up` builds and starts everything |
+| **Port** | `3000:3000`, and it serves the app itself |
+| **Keys** | None. No `.env` file is needed; `.env.example` is there only to say so |
+| **Server** | None. The whole app runs in the browser |
+| **Checked** | A [GitHub Action](.github/workflows/docker-check.yml) runs the same command on a clean Linux machine on every push |
 
 Without Docker: `npm install`, then `npm run dev` (Node 22 or newer).
 
 ## Try it in two minutes
 
-On a laptop the app sits in a phone-sized frame, with an English **evaluator panel** beside it.
-The panel lets you run the whole flow without a microphone and without speaking Hindi.
+On a laptop the app sits in a phone-sized frame with an English **evaluator panel** beside it.
+The panel runs the whole flow with no microphone and no Hindi.
 
 1. Click sample **1**. Darz hears a full visit with a mid-sentence correction and reads it back.
 2. Click **haan**. The record is saved and the child shows in the red zone, with a referral step.
@@ -34,104 +61,117 @@ The panel lets you run the whole flow without a microphone and without speaking 
 4. Click **aath kilo teen sau**, then **lambai chaurasi point paanch**, then **haan**.
 5. Click **bas** for the day's summary, then **देखें** to see the filled form.
 
-To use your voice: tap the big button and speak Hindi, for example
-*"Ravi, baarah kilo aath sau, lambai tiranave"*. Chrome will ask for the microphone once.
+**To use your voice:** tap the big button and speak Hindi, for example
+*"Ravi, baarah kilo aath sau, lambai tiranave"*. Chrome asks for the microphone once.
 After that first tap the rest is hands-free: Darz reads back, then listens for "haan" or "nahi".
 
-On a phone, the panel is hidden and the app fills the screen. Add `?demo` to the address to show the panel.
+On a phone the panel is hidden and the app fills the screen. Add `?demo` to the address to show the panel.
 
-### If listening stops straight away
+<details>
+<summary><b>If listening stops straight away</b></summary>
 
-The evaluator panel shows why, in English, under "This browser". The usual causes:
+<br>
 
-- **A Chromium browser that is not Chrome or Edge** (Brave, Arc, Opera, Vivaldi): they have no speech
+The evaluator panel says why, in English, under "This browser". The usual causes:
+
+- **A Chromium browser that is not Chrome or Edge** (Brave, Arc, Opera, Vivaldi). They have no speech
   service, so the browser reports `network`. Use Google Chrome or Microsoft Edge.
 - **Microphone blocked** for the site, or for the browser in the operating system's privacy settings.
 - **VPN, firewall or ad blocker** stopping the browser's speech service.
 
-In every case the app says so and offers a text box, and the panel's sample sentences still run the whole flow.
+In every case the app says so and offers a text box, and the panel's samples still run the whole flow.
 
-## The core flow
+</details>
 
-| Step | What she does | What Darz does |
-|---|---|---|
-| 1 | Taps once and says the visit in one go | Shows name, weight and height ticking off as they are heard |
-| 2 | Listens | Reads the numbers back, lighting up each one as it is spoken |
-| 3 | Says "haan", or "nahi" plus the right number | Saves, or fixes only that number and reads back again |
-| 4 | Hears the result | Shows and speaks the zone (red, yellow, green) and the next step |
-| 5 | Says "agla" or "bas" | Starts the next child, or shows the day's summary and the filled form |
+## When it mishears
 
-When it mishears:
+Voice goes wrong. Most of the work here is in what happens next.
 
-- **Two children with the same name:** it asks by age ("do saal wali?"), never by spelling.
-- **A number that cannot be right:** it shows last month's value and asks for only that number again.
-  If she says the same number twice, it accepts it: she knows the child, Darz does not.
-- **Two numbers that sound alike** (पैंतीस / पैंतालीस, चौहत्तर / चौरासी): it asks the recogniser for its
-  other guesses and keeps the one that fits this child's last weight and height. A correction she
-  speaks afterwards is always taken exactly as heard.
-- **A missing number:** it asks for only that one.
-- **No microphone, no permission, or no internet:** it says so plainly and offers a text box.
-- **Still unsure after two tries:** nothing is saved. Darz never guesses a number.
+| What goes wrong | What Darz does |
+|---|---|
+| Two children share a name | Asks by age ("do saal wali?"), never by spelling |
+| A number that cannot be right | Shows last month's value and asks for only that number again. If she says the same number twice, it accepts it: she knows the child, Darz does not |
+| Two numbers that sound alike (पैंतीस / पैंतालीस) | Asks the recogniser for its other guesses and keeps the one that fits this child's last weight and height |
+| A number is missing | Asks for only that one |
+| No microphone, permission or internet | Says so plainly and offers a text box |
+| Still unsure after two tries | Saves nothing. Darz never guesses a number |
+
+A correction she speaks is always taken exactly as heard.
 
 ## How it works
 
 Everything runs in the browser. There is no server and there are no third-party keys.
 
+```mermaid
+flowchart LR
+  A["She speaks"] --> B["Hindi parser"]
+  B --> C["Match the child"]
+  C --> D["Check against last month"]
+  D --> E["Read back"]
+  E -->|haan| F["Save and speak the WHO zone"]
+  E -->|nahi| G["Fix only that number"]
+  D -->|cannot be right| G
+  G --> E
+```
+
 | Part | How | Where |
 |---|---|---|
-| Speech in | Browser speech recognition (`hi-IN`) | `src/lib/speech.ts` |
-| Speech out | The device's own Hindi voice | `src/lib/speech.ts` |
-| Understanding | Rule-based parser for Hindi number words, units, corrections and yes/no, in Devanagari and Roman | `src/lib/parse.ts`, `text.ts`, `numbers.ts` |
-| Which child | Fuzzy match against the worker's own short list, never an open dictionary | `src/lib/match.ts` |
-| Close-sounding numbers | Picks between the recogniser's guesses using the child's last visit | `src/lib/choose.ts` |
-| Growth zone | WHO 2006 weight-for-length / weight-for-height tables, bundled | `src/lib/growth.ts`, `src/data/who.ts` |
-| Repair loop | One function decides the next screen from what is known | `nextView` in `src/App.tsx` |
-| Storage | On the device (`localStorage`) | `src/lib/store.ts` |
-| Motion | GSAP | `src/ui/bits.tsx`, screens |
-| App on the phone | Installable (PWA): home-screen icon, opens with no browser bar, app shell opens offline, screen stays awake | `public/manifest.webmanifest`, `public/sw.js`, `src/lib/app.ts` |
+| Speech in | Browser speech recognition (`hi-IN`) | [`src/lib/speech.ts`](src/lib/speech.ts) |
+| Speech out | The device's own Hindi voice | [`src/lib/speech.ts`](src/lib/speech.ts) |
+| Understanding | Rule-based parser for Hindi number words, units, corrections and yes/no, in Devanagari and Roman | [`src/lib/parse.ts`](src/lib/parse.ts), `text.ts`, `numbers.ts` |
+| Which child | Fuzzy match against the worker's own short list, never an open dictionary | [`src/lib/match.ts`](src/lib/match.ts) |
+| Close-sounding numbers | Picks between the recogniser's guesses using the child's last visit | [`src/lib/choose.ts`](src/lib/choose.ts) |
+| Growth zone | WHO 2006 weight-for-length and weight-for-height tables, bundled | [`src/lib/growth.ts`](src/lib/growth.ts), `src/data/who.ts` |
+| Repair loop | One function decides the next screen from what is known | `nextView` in [`src/App.tsx`](src/App.tsx) |
+| Storage | On the device (`localStorage`) | [`src/lib/store.ts`](src/lib/store.ts) |
+| App on the phone | Installable: home-screen icon, no browser bar, opens offline, screen stays awake | `public/manifest.webmanifest`, `public/sw.js` |
 
-The parser is deliberately not an LLM: the same sentence always gives the same record, it can be
+**The parser is deliberately not an LLM.** The same sentence always gives the same record, it can be
 tested, it works with no key, and it cannot invent a number.
 
-### Tests
+**Stack:** Vite, React, TypeScript, GSAP. About 2,600 lines of our own code in `src/`.
+
+## What is real and what is not
+
+| | |
+|---|---|
+| **Real** | Listening, understanding, read-back, corrections, checks against last month, WHO zones, saving on the device |
+| **Sample data** | The worker and the twelve children are made up. Each child's weight and height was checked against the WHO standards for age and sex, all are between six months and three years, and the group is shaped like NFHS-5: 4 of 12 short for their age, 2 of 12 thin for their height |
+| **A replica** | The form screen imitates a government growth-monitoring form. Writing into the real Poshan Tracker app is the product plan, not this prototype |
+| **Needs internet** | Chrome's speech recognition. The app opens and records save offline; listening does not yet |
+| **Weakest part** | The browser's free recogniser. It is replaceable: all listening goes through one function in `src/lib/speech.ts`. The planned upgrade is the Wispr Flow voice API (Hindi, with the child list passed as dictionary context), which needs approved access and a key, so it is not in this keyless build |
+| **Language** | Hindi only for now. Bhojpuri and Marathi number forms are partly understood, not tuned |
+| **Browsers** | Speech recognition works in Chrome and Edge. Elsewhere the app falls back to typing |
+
+## Tests
 
 ```bash
 npm test
 ```
 
-21 tests cover the parser, name matching, WHO zones, read-back and choosing between the
-recogniser's guesses, including the three must-pass sentences from our Round 1 prototype prompt.
+22 tests cover the parser, name matching, WHO zones, read-back, the sample children and choosing
+between the recogniser's guesses, including the three must-pass sentences from our Round 1 prompt.
 
-## What is real and what is not
-
-- **Real:** listening, understanding, read-back, corrections, checks against last month, WHO zones, saving on the device.
-- **Sample data:** the worker and the twelve children are made up. Their "last month" weights and
-  heights were each checked against the WHO standards for age and sex, every child is between six
-  months and three years (the group the worker we met weighs monthly), and the group is shaped like
-  NFHS-5: 4 of 12 short for their age, 2 of 12 thin for their height (see `src/data/roster.ts`).
-- **A replica:** the form screen imitates a government growth-monitoring form. Writing into the real
-  Poshan Tracker app is the product plan, not this prototype.
-- **Needs internet:** Chrome's speech recognition. The app opens and records save offline; listening does not yet.
-- **Speech engine:** the browser's free recogniser is the weakest part, and it is replaceable: all
-  listening goes through one function in `src/lib/speech.ts`. The planned upgrade is the Wispr Flow
-  voice API (Hindi, with the child roster passed as dictionary context), which needs approved access
-  and a key, so it is not in this keyless build.
-- **Hindi only for now:** Bhojpuri and Marathi number forms are partly understood, but not tuned.
-- **Browser support:** speech recognition works in Chrome and Edge. Elsewhere the app falls back to typing.
-
-## Sources
-
-- WHO Child Growth Standards (2006), LMS values from the WHO `anthro` package
-  (`data-raw/growthstandards/wflanthro.txt`, `wfhanthro.txt`).
-- Font: Anek Devanagari (SIL Open Font License), bundled through Fontsource.
-
-## Project layout
+<details>
+<summary><b>Project layout</b></summary>
 
 ```
 src/
   App.tsx            flow and repair loop
   screens/           Home, Listen, Confirm, Result, Repair, Summary, Profile
-  lib/               speech, parse, match, growth, store
+  lib/               speech, parse, match, choose, growth, store
   data/              sample roster, WHO tables
   ui/                shared pieces and the evaluator panel
+public/              icons, manifest, service worker, share image
+Dockerfile           build with Node, serve with nginx on port 3000
+docker-compose.yml   one service, 3000:3000
 ```
+
+</details>
+
+## Sources
+
+- WHO Child Growth Standards (2006), LMS values from the WHO `anthro` package
+  (`data-raw/growthstandards/wflanthro.txt`, `wfhanthro.txt`).
+- NFHS-5 (2019–21) for the shape of the sample group.
+- Font: Anek Devanagari (SIL Open Font License), bundled through Fontsource.
