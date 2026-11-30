@@ -25,68 +25,103 @@ const SR = (): any => (window as any).SpeechRecognition || (window as any).webki
 export const canListen = () => typeof window !== 'undefined' && !!SR();
 export const canSpeak = () => typeof window !== 'undefined' && 'speechSynthesis' in window;
 
-export interface ListenResult { text: string; error?: 'denied' | 'no-speech' | 'network' | 'other' }
+export type ListenError = 'denied' | 'no-mic' | 'no-speech' | 'network' | 'other';
+export interface ListenResult { text: string; error?: ListenError; /** The browser's own error word, for the evaluator panel. */ code?: string }
 /** Given the recogniser's guesses, best first, returns the one to keep. */
 export type Chooser = (guesses: string[]) => string;
 export interface ListenHandle { done: Promise<ListenResult>; stop(): void }
 
+/** What happened the last time we listened, so the evaluator panel can say it in plain English. */
+export interface ListenReport { ok: boolean; code?: string; ms: number; online: boolean }
+const report = (r: ListenReport) => { try { window.dispatchEvent(new CustomEvent('darz:listen', { detail: r })); } catch { /* no window */ } };
+
+const HARD = new Set(['not-allowed', 'service-not-allowed', 'audio-capture', 'network', 'language-not-supported']);
+
 export function listen(onInterim: (t: string) => void, onSound?: (on: boolean) => void, maxMs = 20000, choose?: Chooser): ListenHandle {
   const Ctor = SR();
-  if (!Ctor) return { done: Promise.resolve({ text: '', error: 'other' }), stop() {} };
-  const rec = new Ctor();
-  currentRec = rec;
-  rec.lang = 'hi-IN';
-  rec.interimResults = true;
-  rec.continuous = false;
-  rec.maxAlternatives = choose ? 5 : 1;
-  let finalText = '';
-  // Each finished stretch of speech, with every guess the recogniser offered for it.
-  const parts: string[][] = [];
-  let interim = '';
-  let error: ListenResult['error'];
+  if (!Ctor) return { done: Promise.resolve({ text: '', error: 'other', code: 'unsupported' }), stop() {} };
+  let rec: any = null;
+  let stopped = false;
+  let restarts = 0;
+  const began = Date.now();
+
   const done = new Promise<ListenResult>((resolve) => {
-    const timer = window.setTimeout(() => { try { rec.stop(); } catch { /* ended */ } }, maxMs);
-    rec.onresult = (e: any) => {
-      interim = '';
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        const r = e.results[i];
-        if (r.isFinal) {
-          finalText += r[0].transcript + ' ';
-          const guesses: string[] = [];
-          for (let k = 0; k < r.length; k++) guesses.push(r[k].transcript);
-          parts.push(guesses);
-        }
-        else interim += r[0].transcript;
-      }
-      onInterim((finalText + interim).trim());
-    };
-    rec.onspeechstart = () => onSound?.(true);
-    rec.onspeechend = () => onSound?.(false);
-    rec.onerror = (e: any) => {
-      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') error = 'denied';
-      else if (e.error === 'no-speech') error = 'no-speech';
-      else if (e.error === 'network') error = 'network';
-      else if (e.error !== 'aborted') error = 'other';
-    };
-    rec.onend = () => {
+    const timer = window.setTimeout(() => { stopped = true; try { rec?.stop(); } catch { /* ended */ } }, maxMs);
+    const finish = (r: ListenResult) => {
       window.clearTimeout(timer);
-      if (currentRec === rec) currentRec = null;
       onSound?.(false);
-      let text = (finalText + interim).trim();
-      if (choose && parts.length) {
-        // Build whole-sentence guesses: the nth guess of every stretch, joined.
-        const depth = Math.max(...parts.map((g) => g.length));
-        const whole: string[] = [];
-        for (let k = 0; k < depth; k++) whole.push((parts.map((g) => g[Math.min(k, g.length - 1)]).join(' ') + ' ' + interim).trim());
-        const picked = choose(Array.from(new Set(whole)));
-        if (picked && picked !== text) { text = picked; onInterim(text); }
-      }
-      resolve({ text, error });
+      report({ ok: !!r.text, code: r.code, ms: Date.now() - began, online: navigator.onLine });
+      resolve(r);
     };
-    try { rec.start(); } catch { resolve({ text: '', error: 'other' }); }
+
+    const run = () => {
+      const startedAt = Date.now();
+      rec = new Ctor();
+      currentRec = rec;
+      rec.lang = 'hi-IN';
+      rec.interimResults = true;
+      rec.continuous = false;
+      rec.maxAlternatives = choose ? 5 : 1;
+      let finalText = '';
+      let interim = '';
+      let code: string | undefined;
+      // Each finished stretch of speech, with every guess the recogniser offered for it.
+      const parts: string[][] = [];
+      const mine = rec;
+
+      rec.onresult = (e: any) => {
+        interim = '';
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          const r = e.results[i];
+          if (r.isFinal) {
+            finalText += r[0].transcript + ' ';
+            const guesses: string[] = [];
+            for (let k = 0; k < r.length; k++) guesses.push(r[k].transcript);
+            parts.push(guesses);
+          } else interim += r[0].transcript;
+        }
+        onInterim((finalText + interim).trim());
+      };
+      rec.onspeechstart = () => onSound?.(true);
+      rec.onspeechend = () => onSound?.(false);
+      rec.onerror = (e: any) => { if (e.error !== 'aborted' || !code) code = e.error; };
+      rec.onend = () => {
+        if (currentRec === mine) currentRec = null;
+        let text = (finalText + interim).trim();
+        const aborted = code === 'aborted';
+        // Laptop browsers sometimes close the microphone a second after opening it, with nothing heard
+        // and no real fault. Open it again, once, without bothering her.
+        const quick = Date.now() - startedAt < 2500;
+        if (!text && !stopped && !aborted && !HARD.has(code || '') && quick && restarts < 1) {
+          restarts++;
+          window.setTimeout(() => { if (!stopped) run(); else finish({ text: '', code }); }, 150);
+          return;
+        }
+        if (choose && parts.length) {
+          // Build whole-sentence guesses: the nth guess of every stretch, joined.
+          const depth = Math.max(...parts.map((g) => g.length));
+          const whole: string[] = [];
+          for (let k = 0; k < depth; k++) whole.push((parts.map((g) => g[Math.min(k, g.length - 1)]).join(' ') + ' ' + interim).trim());
+          const picked = choose(Array.from(new Set(whole)));
+          if (picked && picked !== text) { text = picked; onInterim(text); }
+        }
+        let error: ListenError | undefined;
+        if (code === 'not-allowed' || code === 'service-not-allowed') error = 'denied';
+        else if (code === 'audio-capture') error = 'no-mic';
+        else if (code === 'network') error = 'network';
+        else if (code === 'no-speech') error = 'no-speech';
+        else if (code && code !== 'aborted') error = 'other';
+        finish({ text, error, code });
+      };
+      try { rec.start(); } catch { finish({ text: '', error: 'other', code: 'start-failed' }); }
+    };
+    run();
   });
-  return { done, stop: () => { try { rec.stop(); } catch { /* ended */ } } };
+  return { done, stop: () => { stopped = true; try { rec?.stop(); } catch { /* ended */ } } };
 }
+
+/** A short pause, used so the microphone does not open on top of our own start tone. */
+export const pause = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
 
 let voices: SpeechSynthesisVoice[] = [];
 if (canSpeak()) {

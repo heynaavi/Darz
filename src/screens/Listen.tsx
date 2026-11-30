@@ -4,11 +4,11 @@ import { parseUtterance } from '../lib/parse';
 import { matchChild } from '../lib/match';
 import { chooseBest } from '../lib/choose';
 import { fmt } from '../lib/numbers';
-import { listen, speak, beep, canListen, newToken, live, cancelVoice, type ListenHandle } from '../lib/speech';
+import { listen, speak, beep, pause, canListen, newToken, live, cancelVoice, type ListenHandle } from '../lib/speech';
 import { Icon, Orb, Pop, useScreenIn } from '../ui/bits';
 import type { Draft, Field, Sink } from '../types';
 
-type Phase = 'prompt' | 'listening' | 'thinking' | 'retry' | 'denied' | 'nomic' | 'offline';
+type Phase = 'prompt' | 'listening' | 'thinking' | 'retry' | 'denied' | 'nomic' | 'offline' | 'service' | 'hardware';
 
 const ASK: Record<'name' | Field, [string, string]> = {
   name: ['बच्चे का नाम बोलिए।', 'यह नाम सूची में नहीं मिला। बच्चे का नाम दोबारा बोलिए।'],
@@ -51,6 +51,9 @@ export function Listen({ purpose, draft, feed, onText, onCancel, setSink }: {
       if (!canListen()) { setPhase('nomic'); return; }
       if (!navigator.onLine) { setPhase('offline'); return; }
       beep('start');
+      // Let the start tone finish first: on a laptop the microphone hears the speakers.
+      await pause(260);
+      if (!live(t)) return;
       setPhase('listening');
       const hint = purpose === 'weight' || purpose === 'height' ? purpose : undefined;
       // When she is re-saying a number she has just corrected, take her words exactly as heard.
@@ -62,7 +65,8 @@ export function Listen({ purpose, draft, feed, onText, onCancel, setSink }: {
       beep('stop');
       if (r.text.trim()) finish(r.text);
       else if (r.error === 'denied') setPhase('denied');
-      else if (r.error === 'network') setPhase('offline');
+      else if (r.error === 'no-mic') setPhase('hardware');
+      else if (r.error === 'network') setPhase(navigator.onLine ? 'service' : 'offline');
       else { setPhase('retry'); speak('आवाज़ साफ़ नहीं आई। बटन छूकर फिर बोलिए।'); }
     })();
     return () => { setSink(null); cancelVoice(); };
@@ -87,9 +91,11 @@ export function Listen({ purpose, draft, feed, onText, onCancel, setSink }: {
     { key: 'height', icon: 'ruler', label: 'लंबाई', value: seen.height !== undefined ? `${fmt(seen.height)} सेमी` : undefined },
   ];
   const waiting = phase === 'listening' || phase === 'prompt';
-  const stuck = phase === 'retry' || phase === 'denied' || phase === 'nomic' || phase === 'offline';
+  const stuck = phase === 'retry' || phase === 'denied' || phase === 'nomic' || phase === 'offline' || phase === 'service' || phase === 'hardware';
   const HELP: Partial<Record<Phase, string>> = {
-    retry: 'आवाज़ साफ़ नहीं आई।',
+    retry: 'आवाज़ साफ़ नहीं आई। बटन छूकर फिर बोलिए, या नीचे लिखकर बताइए।',
+    service: 'यह ब्राउज़र अभी सुन नहीं पा रहा। Chrome में खोलिए, या नीचे लिखकर बताइए।',
+    hardware: 'माइक नहीं मिला। फ़ोन या कंप्यूटर की सेटिंग में इस ब्राउज़र को माइक की इजाज़त दीजिए, या नीचे लिखकर बताइए।',
     denied: 'माइक की इजाज़त नहीं मिली। ब्राउज़र में माइक चालू कीजिए, या नीचे लिखकर बताइए।',
     nomic: 'इस ब्राउज़र में सुनना नहीं चलता। Chrome में खोलिए, या नीचे लिखकर बताइए।',
     offline: 'नेटवर्क नहीं है, इसलिए अभी सुन नहीं सकती। नीचे लिखकर बताइए।',
@@ -138,9 +144,9 @@ export function Listen({ purpose, draft, feed, onText, onCancel, setSink }: {
       <div className="grow" />
 
       <div className="bottom" data-in style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {(phase === 'nomic' || phase === 'offline' || phase === 'denied') && (
+        {stuck && (
           <form onSubmit={(e) => { e.preventDefault(); if (typed.trim()) finish(typed.trim()); }} style={{ display: 'flex', gap: 8 }}>
-            <input className="field" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="यहाँ लिखिए…" aria-label="लिखकर बताइए" />
+            <input className="field" id="darz-typed" name="visit" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="यहाँ लिखिए…" aria-label="लिखकर बताइए" />
             <button className="btn ink" style={{ minHeight: 52, fontSize: 17 }}>भेजें</button>
           </form>
         )}

@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { canListen, canSpeak } from '../lib/speech';
+import { useEffect, useState } from 'react';
+import { canListen, canSpeak, type ListenReport } from '../lib/speech';
 import { store } from '../lib/store';
 
 const SAMPLES: { title: string; note: string; text: string }[] = [
@@ -12,12 +12,44 @@ const SAMPLES: { title: string; note: string; text: string }[] = [
   { title: '4 · What Chrome really hears (Devanagari + digits)', note: 'Only a weight is given, so Darz asks for the height.',
     text: 'सीमा कुमारी 9 किलो 400 ग्राम' },
 ];
+/** Says in plain English why the last listening attempt ended, so nobody has to open the console. */
+function explain(r: ListenReport): { ok: boolean; text: string } {
+  const secs = (r.ms / 1000).toFixed(1);
+  if (r.ok) return { ok: true, text: `Last listening attempt: heard speech (${secs} s).` };
+  switch (r.code) {
+    case 'network':
+      return { ok: false, text: r.online
+        ? 'Last listening attempt failed: the browser could not reach its speech service (error "network"). This is expected in Brave, Arc, Opera, Vivaldi and other browsers that do not include Google\'s speech service, and it can also be a VPN, firewall or ad blocker. Use Google Chrome or Microsoft Edge, or drive the app from this panel.'
+        : 'Last listening attempt failed: there is no internet connection, and speech recognition runs online.' };
+    case 'not-allowed':
+    case 'service-not-allowed':
+      return { ok: false, text: 'Last listening attempt failed: the microphone is blocked for this site (error "' + r.code + '"). Click the icon at the left of the address bar and allow the microphone, then reload.' };
+    case 'audio-capture':
+      return { ok: false, text: 'Last listening attempt failed: no microphone was found, or the operating system has not allowed this browser to use it (error "audio-capture"). On macOS: System Settings, Privacy & Security, Microphone.' };
+    case 'no-speech':
+      return { ok: false, text: `Last listening attempt: the microphone opened but heard nothing for ${secs} s. Check the input device and its level in the system sound settings.` };
+    case 'unsupported':
+      return { ok: false, text: 'This browser has no speech recognition. Use Google Chrome or Microsoft Edge.' };
+    case undefined:
+      return { ok: false, text: `Last listening attempt: the browser closed the microphone after ${secs} s with nothing heard and no error. Darz reopens it once by itself; if it keeps happening, check the microphone level, or try Google Chrome.` };
+    default:
+      return { ok: false, text: `Last listening attempt failed with the browser error "${r.code}" after ${secs} s.` };
+  }
+}
+
 const REPLIES = ['haan', 'nahi', 'nahi, vajan aath kilo chaar sau', 'do saal wali', 'aath kilo teen sau', 'lambai chaurasi point paanch', 'lambai athasi', 'agla', 'bas'];
 
 /** English side panel for people evaluating the prototype on a laptop. Not part of the worker's app. */
 export function Panel({ feed, start, force }: { feed(text: string): void; start(text: string): void; force: boolean }) {
   const [text, setText] = useState('');
   const secure = typeof window !== 'undefined' && window.isSecureContext;
+  const [last, setLast] = useState<ListenReport | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => setLast((e as CustomEvent<ListenReport>).detail);
+    window.addEventListener('darz:listen', on);
+    return () => window.removeEventListener('darz:listen', on);
+  }, []);
+  const why = last ? explain(last) : null;
   return (
     <aside className={'panel' + (force ? ' force' : '')} lang="en">
       <h2>Darz · evaluator panel</h2>
@@ -37,12 +69,13 @@ export function Panel({ feed, start, force }: { feed(text: string): void; start(
 
       <h3>Or type anything (Hindi or Roman)</h3>
       <form onSubmit={(e) => { e.preventDefault(); if (text.trim()) { feed(text.trim()); setText(''); } }}>
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Gudiya, terah kilo, lambai pachanve" aria-label="Type a sentence" />
+        <input id="darz-panel-text" name="sentence" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} placeholder="Gudiya, terah kilo, lambai pachanve" aria-label="Type a sentence" />
         <button>Send</button>
       </form>
 
       <h3>This browser</h3>
       <div className="st"><i style={{ background: canListen() && secure ? '#2E8B57' : '#C0392B' }} />Speech recognition: {canListen() ? (secure ? 'available (tap the big button and speak Hindi)' : 'needs https or localhost') : 'not available. Use Chrome or Edge.'}</div>
+      {why && <div className="st" role="status"><i style={{ background: why.ok ? '#2E8B57' : '#D99A00' }} /><span>{why.text}</span></div>}
       <div className="st"><i style={{ background: canSpeak() ? '#2E8B57' : '#C0392B' }} />Spoken read-back: {canSpeak() ? 'available' : 'not available'}</div>
       <p style={{ marginTop: 10 }}><small>No API keys are used. Understanding is rule-based and runs in the browser; growth zones come from the WHO 2006 tables bundled with the app. Chrome's speech recognition needs internet.</small></p>
       <p><button onClick={() => { store.reset(); feed('__home__'); }} style={{ textDecoration: 'underline', fontSize: 13 }}>Reset today's records</button></p>

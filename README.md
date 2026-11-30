@@ -38,6 +38,17 @@ After that first tap the rest is hands-free: Darz reads back, then listens for "
 
 On a phone, the panel is hidden and the app fills the screen. Add `?demo` to the address to show the panel.
 
+### If listening stops straight away
+
+The evaluator panel shows why, in English, under "This browser". The usual causes:
+
+- **A Chromium browser that is not Chrome or Edge** (Brave, Arc, Opera, Vivaldi): they have no speech
+  service, so the browser reports `network`. Use Google Chrome or Microsoft Edge.
+- **Microphone blocked** for the site, or for the browser in the operating system's privacy settings.
+- **VPN, firewall or ad blocker** stopping the browser's speech service.
+
+In every case the app says so and offers a text box, and the panel's sample sentences still run the whole flow.
+
 ## The core flow
 
 | Step | What she does | What Darz does |
