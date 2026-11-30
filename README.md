@@ -8,6 +8,8 @@ which zone the child is in and what to do next. No typing, no English, hands fre
 
 Built for *India Runs on Voice* (Scaler × Wispr Flow, 2026). Theme: Healthcare access.
 
+**Live:** https://darz-sepia.vercel.app (open in Chrome or Edge; on a phone, use the menu to add it to the home screen)
+
 ## Run it
 
 ```bash
@@ -91,7 +93,8 @@ recogniser's guesses, including the three must-pass sentences from our Round 1 p
 
 - **Real:** listening, understanding, read-back, corrections, checks against last month, WHO zones, saving on the device.
 - **Sample data:** the worker and the twelve children are made up. Their "last month" weights and
-  heights were each checked against the WHO standards for age and sex, and the group is shaped like
+  heights were each checked against the WHO standards for age and sex, every child is between six
+  months and three years (the group the worker we met weighs monthly), and the group is shaped like
   NFHS-5: 4 of 12 short for their age, 2 of 12 thin for their height (see `src/data/roster.ts`).
 - **A replica:** the form screen imitates a government growth-monitoring form. Writing into the real
   Poshan Tracker app is the product plan, not this prototype.

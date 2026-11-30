@@ -37,7 +37,7 @@ export function Panel({ feed, start, force }: { feed(text: string): void; start(
 
       <h3>Or type anything (Hindi or Roman)</h3>
       <form onSubmit={(e) => { e.preventDefault(); if (text.trim()) { feed(text.trim()); setText(''); } }}>
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Gudiya, terah kilo, lambai sattanve" aria-label="Type a sentence" />
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Gudiya, terah kilo, lambai pachanve" aria-label="Type a sentence" />
         <button>Send</button>
       </form>
 

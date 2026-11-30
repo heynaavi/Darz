@@ -158,6 +158,9 @@ describe('sample children', () => {
       expect(a, c.nameEn).not.toBeNull();
       expect(a!.z, c.nameEn).toBeGreaterThan(-3);
       expect(a!.z, c.nameEn).toBeLessThan(0.5);
+      // The centre weighs children from six months to three years.
+      expect(c.ageMonths, c.nameEn).toBeGreaterThanOrEqual(6);
+      expect(c.ageMonths, c.nameEn).toBeLessThanOrEqual(36);
     }
   });
 });
