@@ -1,8 +1,9 @@
 # Start with:  docker compose up
 # Then open:   http://localhost:3000   (Chrome or Edge, so speech recognition is available)
+# No .env file and no API keys are needed.
 services:
   web:
     build: .
     ports:
-      - "${PORT:-3000}:80"
+      - "3000:3000"
     restart: unless-stopped

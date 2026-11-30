@@ -17,6 +17,8 @@ docker compose up
 ```
 
 Open **http://localhost:3000** in **Chrome or Edge**. No `.env` file and no API keys are needed.
+The app uses no environment variables; `.env.example` is there only to say so.
+A GitHub Action (`.github/workflows/docker-check.yml`) runs this same command on a clean Linux machine on every push.
 
 Without Docker: `npm install`, then `npm run dev` (Node 22 or newer).
 

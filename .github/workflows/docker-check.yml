@@ -1,0 +1,50 @@
+# Proves, on a clean Linux machine, what the hackathon asks for:
+# the public code starts with one command, with no .env file and no keys,
+# and the published port shows the app itself.
+name: docker-check
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  compose-up:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: There is no .env file
+        run: test ! -f .env
+
+      - name: Start with one command
+        run: docker compose up -d --build
+
+      - name: Port 3000 shows the app, not a default server page
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:3000/ -o index.html; then break; fi
+            sleep 2
+          done
+          grep -q 'id="root"' index.html
+          grep -q 'Darz' index.html
+          ! grep -qi 'Welcome to nginx' index.html
+          js=$(grep -oE '/assets/[^"]+\.js' index.html | head -1)
+          curl -fsS "http://localhost:3000$js" -o app.js
+          test "$(wc -c < app.js)" -gt 100000
+          curl -fsS http://localhost:3000/manifest.webmanifest -o /dev/null
+          curl -fsS http://localhost:3000/sw.js -o /dev/null
+          echo "App is up on port 3000"
+
+      - name: Stop
+        if: always()
+        run: docker compose down
+
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
