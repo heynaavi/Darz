@@ -15,6 +15,8 @@ export interface Rec {
   sd2: number;
   referral?: 'done' | 'tomorrow';
   at: number;
+  /** How the visit was recorded. Records made on a phone call come from the Darz server. */
+  via?: 'app' | 'phone';
 }
 
 interface State { records: Rec[]; slow: boolean }
@@ -51,6 +53,19 @@ export const store = {
   },
   setReferral(childId: string, referral: 'done' | 'tomorrow') {
     state = { ...state, records: state.records.map((r) => (r.childId === childId && r.date === today() ? { ...r, referral } : r)) };
+    emit();
+  },
+  /** Records made on a phone call, fetched from the Darz server. A newer record for the same child and day wins. */
+  merge(recs: Rec[]) {
+    const byKey = new Map(state.records.map((r) => [`${r.childId}|${r.date}`, r]));
+    let changed = false;
+    for (const r of recs) {
+      const k = `${r.childId}|${r.date}`;
+      const mine = byKey.get(k);
+      if (!mine || mine.at < r.at) { byKey.set(k, mine?.referral && !r.referral ? { ...r, referral: mine.referral } : r); changed = true; }
+    }
+    if (!changed) return;
+    state = { ...state, records: Array.from(byKey.values()) };
     emit();
   },
   setSlow(slow: boolean) { state = { ...state, slow }; emit(); },

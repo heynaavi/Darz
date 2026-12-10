@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
-import { ROSTER, WORKER, type Child } from '../data/roster';
-import { useStore, todays, todayHi } from '../lib/store';
+import { ROSTER, WORKER, childById, type Child } from '../data/roster';
+import { usePhoneLine } from '../lib/phone';
+import { useStore, todays, todayHi, today as todayKey } from '../lib/store';
 import { ZONES } from '../lib/zones';
 import { showAge, fmt } from '../lib/numbers';
 import { speak, newToken, cancelVoice } from '../lib/speech';
@@ -15,6 +16,11 @@ export function Home({ toast, onSpeak, onChild, onDone, onProfile, onSummary }: 
   const done = ROSTER.filter((c) => recs.some((r) => r.childId === c.id));
   const left = ROSTER.filter((c) => !recs.some((r) => r.childId === c.id));
   const count = (z: string) => recs.filter((r) => r.zone === z).length;
+  const { calls } = usePhoneLine();
+  // Red-zone children she said she would refer tomorrow come first; otherwise the list's order.
+  const owed = s.records.filter((r) => r.referral === 'tomorrow' && r.date < todayKey()).map((r) => r.childId);
+  const next = left.find((c) => owed.includes(c.id)) ?? left[0];
+  const queue = left.filter((c) => c !== next);
 
   useEffect(() => {
     if (!toast) return;
@@ -60,11 +66,39 @@ export function Home({ toast, onSpeak, onChild, onDone, onProfile, onSummary }: 
         )}
       </button>
 
-      <div className="scroll pad" style={{ paddingTop: 18, paddingBottom: 'calc(112px + env(safe-area-inset-bottom))', display: 'flex', flexDirection: 'column', gap: 16 }}>
-        {left.length > 0 && (
+      <div className="scroll pad" style={{ paddingTop: 18, paddingBottom: 'calc(132px + env(safe-area-inset-bottom))', display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {calls.map((call) => {
+          const c = call.childId ? childById(call.childId) : undefined;
+          return (
+            <div key={call.id} className="card live" data-in role="status" aria-live="polite">
+              <span className="livedot" aria-hidden="true" />
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span className="label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <Icon name="call" size={16} weight={2} />{call.channel === 'phone' ? 'फ़ोन पर रिकॉर्ड हो रहा है' : 'टेस्ट कॉल चल रही है'}
+                </span>
+                <span className="name" style={{ display: 'block' }}>{c ? c.nameHi : 'नाम सुन रही हूँ…'}</span>
+                {call.heard && <span className="sub" style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>“{call.heard}”</span>}
+              </span>
+            </div>
+          );
+        })}
+        {next && (
+          <button className="card hero press" data-in onClick={() => onChild(next)} aria-label={`अगला बच्चा: ${next.nameHi}। छूकर बोलिए`}>
+            <span className="label">{owed.includes(next.id) ? 'आज रेफ़र करना है' : 'अगला बच्चा'}</span>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+              <ChildFace id={next.id} sex={next.sex} size={64} />
+              <span style={{ flex: 1 }}>
+                <span style={{ display: 'block', fontSize: 28, fontWeight: 800, lineHeight: 1.2 }}>{next.nameHi}</span>
+                <span className="sub" style={{ display: 'block' }}>{showAge(next.ageMonths)} · पिछली बार {fmt(next.last.weight)} किलो, {fmt(next.last.height)} सेमी</span>
+              </span>
+            </span>
+            <span className="heroask"><Icon name="mic" size={20} weight={2.2} />तौलकर वज़न और लंबाई बोलिए</span>
+          </button>
+        )}
+        {queue.length > 0 && (
           <div data-in style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <span className="label">बाकी · {left.length}</span>
-            {left.map((c) => (
+            <span className="label">फिर · {queue.length}</span>
+            {queue.map((c) => (
               <button key={c.id} className="rowcard" onClick={() => onChild(c)}>
                 <ChildFace id={c.id} sex={c.sex} size={42} />
                 <span style={{ flex: 1 }}>
@@ -86,7 +120,10 @@ export function Home({ toast, onSpeak, onChild, onDone, onProfile, onSummary }: 
                   <ChildFace id={c.id} sex={c.sex} size={42} />
                   <span style={{ flex: 1 }}>
                     <span className="name" style={{ display: 'block' }}>{c.nameHi}</span>
-                    <span className="sub" style={{ display: 'block' }}>{fmt(r.weight)} किलो · {fmt(r.height)} सेमी</span>
+                    <span className="sub" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      {fmt(r.weight)} किलो · {fmt(r.height)} सेमी
+                      {r.via === 'phone' && <span className="pill" style={{ background: 'var(--brand-tint)', color: 'var(--brand-deep)', padding: '1px 8px', fontSize: 13 }}><Icon name="call" size={13} weight={2.2} />फ़ोन से</span>}
+                    </span>
                   </span>
                   <span className="pill" style={{ background: z.tint, color: z.deep }}><i className="dot" style={{ background: z.solid }} />{z.label}</span>
                 </button>

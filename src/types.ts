@@ -13,6 +13,8 @@ export interface Draft {
   /** A value she has now said twice, so it is accepted even though it looks unusual. */
   accepted: Partial<Record<Field, number>>;
   tries: { name: number; weight: number; height: number; check: number };
+  /** The last sentence she said for this visit, shown back to her so she can see why Darz understood what it did. */
+  heard?: string;
 }
 
 export const emptyDraft = (childId?: string): Draft => ({

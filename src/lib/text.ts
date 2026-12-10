@@ -29,7 +29,8 @@ export function rk(s: string): string {
 
 export type Tag =
   | 'KILO' | 'GRAM' | 'CM' | 'YEAR' | 'MONTH' | 'DAY'
-  | 'WT' | 'HT' | 'POINT' | 'HUNDRED'
+  | 'WT' | 'HT' | 'POINT' | 'HUNDRED' | 'THOUSAND'
+  | 'REPEAT' | 'WAIT'
   | 'HALF_PLUS' | 'QUARTER_PLUS' | 'QUARTER_MINUS' | 'ONE_HALF' | 'TWO_HALF'
   | 'NEG' | 'YES' | 'CANCEL' | 'NEXT' | 'DONE' | 'TOMORROW'
   | 'ILL_DAST' | 'ILL_BUKHAR' | 'ILL_KHANSI' | 'ILL_ULTI' | 'ILL_SARDI' | 'ORS';
@@ -45,6 +46,9 @@ const WORDS: Record<Tag, { hi: string[]; en: string[] }> = {
   HT: { hi: ['लंबाई', 'लम्बाई', 'हाइट', 'ऊंचाई', 'उंचाई', 'लंबाइ'], en: ['lambai', 'height', 'lambayi', 'unchai', 'uchai', 'hight'] },
   POINT: { hi: ['पॉइंट', 'पाइंट', 'प्वाइंट', 'पॉइन्ट', 'दशमलव', 'पोइंट'], en: ['point', 'dashamlav', 'decimal', 'dot'] },
   HUNDRED: { hi: ['सौ'], en: ['sau', 'sao', 'hundred'] },
+  THOUSAND: { hi: ['हज़ार', 'हजार'], en: ['hazaar', 'hazar', 'hajar', 'thousand'] },
+  REPEAT: { hi: ['दोबारा', 'दुबारा', 'फिर', 'रिपीट'], en: ['dobara', 'dubara', 'phir', 'fir', 'repeat', 'again'] },
+  WAIT: { hi: ['रुको', 'रुकिए', 'रुकिये', 'ठहरो', 'मिनट', 'रुक'], en: ['ruko', 'rukiye', 'ruk', 'wait', 'minute', 'thehro'] },
   HALF_PLUS: { hi: ['साढ़े', 'साढे'], en: ['saade', 'sadhe', 'sade', 'saadhe'] },
   QUARTER_PLUS: { hi: ['सवा'], en: ['sawa', 'sava'] },
   QUARTER_MINUS: { hi: ['पौने'], en: ['paune', 'pone', 'pauney'] },
@@ -78,8 +82,17 @@ ROMAN_NUM.forEach((w, i) => EN_NUMS.set(rk(w), i));
 for (const [w, n] of Object.entries(DEV_NUM_ALIASES)) HI_NUMS.set(dk(w), n);
 for (const [w, n] of Object.entries(ROMAN_NUM_ALIASES)) EN_NUMS.set(rk(w), n);
 
+// English number words: code-mixed speech ("eight point three kilo") is everyday Hindi too.
+const EN_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve',
+  'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+const EN_TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+const ENGLISH = new Map<string, number>();
+EN_WORDS.forEach((w, i) => ENGLISH.set(rk(w), i));
+EN_TENS.forEach((w, i) => { if (w) ENGLISH.set(rk(w), i * 10); });
+ENGLISH.set(rk('fourty'), 40);
+
 export type Tok =
-  | { k: 'num'; v: number; digits: boolean }
+  | { k: 'num'; v: number; digits: boolean; en?: boolean }
   | { k: 'tag'; t: Tag }
   | { k: 'w'; key: string; roman: boolean; raw: string };
 
@@ -98,8 +111,15 @@ export function tokenize(text: string): Tok[] {
     const key = roman ? rk(p) : dk(p);
     const num = roman ? EN_NUMS.get(key) : HI_NUMS.get(key);
     const tag = roman ? EN_TAGS.get(key) : HI_TAGS.get(key);
+    const eng = roman && num === undefined ? ENGLISH.get(key) : undefined;
     // "do" is the number two far more often than anything else here, so numbers win over tags.
     if (num !== undefined) out.push({ k: 'num', v: num, digits: false });
+    else if (eng !== undefined) {
+      // "eighty four" is one number in English.
+      const prev = out[out.length - 1];
+      if (prev && prev.k === 'num' && prev.en && prev.v >= 20 && prev.v % 10 === 0 && eng < 10) prev.v += eng;
+      else out.push({ k: 'num', v: eng, digits: false, en: true });
+    }
     else if (tag) out.push({ k: 'tag', t: tag });
     else out.push({ k: 'w', key, roman, raw: p });
   }

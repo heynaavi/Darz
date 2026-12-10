@@ -21,11 +21,15 @@ export interface Parsed {
   next: boolean;
   done: boolean;
   tomorrow: boolean;
+  /** "dobara bolo": say the last line again. */
+  repeat: boolean;
+  /** "ruko", "ek minute": she needs a moment, usually to weigh the child. */
+  wait: boolean;
 }
 
-const UNIT_TAGS: Tag[] = ['KILO', 'GRAM', 'CM', 'YEAR', 'MONTH', 'DAY', 'HUNDRED'];
+const UNIT_TAGS: Tag[] = ['KILO', 'GRAM', 'CM', 'YEAR', 'MONTH', 'DAY', 'HUNDRED', 'THOUSAND', 'WAIT'];
 // Units that start a new quantity: a number in front of one of these is not the tail of the previous number.
-const OWNS_NUMBER: Tag[] = ['KILO', 'YEAR', 'MONTH', 'DAY', 'HUNDRED'];
+const OWNS_NUMBER: Tag[] = ['KILO', 'YEAR', 'MONTH', 'DAY', 'HUNDRED', 'THOUSAND', 'WAIT'];
 const ILL: Partial<Record<Tag, string>> = {
   ILL_DAST: 'दस्त', ILL_BUKHAR: 'बुखार', ILL_KHANSI: 'खांसी', ILL_ULTI: 'उल्टी', ILL_SARDI: 'सर्दी',
 };
@@ -50,6 +54,15 @@ export function readNumber(toks: Tok[], i: number): { v: number; next: number } 
   if (!t || t.k !== 'num') return null;
   let v = t.v;
   i++;
+
+  // "aath hazaar teen sau gram" = 8300 grams.
+  if (tagAt(toks, i) === 'THOUSAND') {
+    v *= 1000;
+    i++;
+    const rest = readNumber(toks, i);
+    if (rest && rest.v < 1000 && !OWNS_NUMBER.includes(tagAt(toks, rest.next) as Tag)) { v += rest.v; i = rest.next; }
+    return { v: v + add, next: i };
+  }
 
   if (tagAt(toks, i) === 'HUNDRED') {
     v *= 100;
@@ -87,7 +100,7 @@ export function parseUtterance(text: string, hint?: Field): Parsed {
   const toks = tokenize(text);
   const out: Parsed = {
     notes: [], low: [], mentioned: [],
-    yes: false, neg: false, cancel: false, next: false, done: false, tomorrow: false,
+    yes: false, neg: false, cancel: false, next: false, done: false, tomorrow: false, repeat: false, wait: false,
   };
   let pending: Field | undefined;
   let last: Field | undefined;
@@ -117,6 +130,8 @@ export function parseUtterance(text: string, hint?: Field): Parsed {
       else if (tag === 'NEXT') out.next = true;
       else if (tag === 'DONE') out.done = true;
       else if (tag === 'TOMORROW') out.tomorrow = true;
+      else if (tag === 'REPEAT') out.repeat = true;
+      else if (tag === 'WAIT') out.wait = true;
       else if (tag === 'ORS') { if (!out.notes.includes('ORS दिया')) out.notes.push('ORS दिया'); }
       else if (ILL[tag]) { if (!out.notes.includes(ILL[tag]!)) out.notes.push(ILL[tag]!); }
     }
@@ -145,6 +160,7 @@ export function parseUtterance(text: string, hint?: Field): Parsed {
     } else if (unit === 'YEAR') { i++; years = num.v; }
     else if (unit === 'MONTH') { i++; months = num.v; }
     else if (unit === 'DAY') { i++; days = num.v; }
+    else if (unit === 'WAIT') { i++; out.wait = true; }
     else if (pending) set(pending, num.v, true);
     else if (correcting && last) set(last, num.v, true);
     else if (hint) set(hint, num.v, true);

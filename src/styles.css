@@ -32,14 +32,14 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .pad { padding-left: 22px; padding-right: 22px; }
 .grow { flex: 1; }
 
-.label { font-size: 14px; font-weight: 700; color: var(--ink2); }
+.label { font-size: 15px; font-weight: 700; color: var(--ink2); }
 .muted { color: var(--ink2); font-weight: 500; }
 .card { background: var(--card); border-radius: 24px; box-shadow: var(--shadow); }
 .rowcard { display: flex; align-items: center; gap: 12px; padding: 9px 14px; background: var(--card); border-radius: 18px; box-shadow: var(--shadow-s); width: 100%; transition: transform 0.08s ease; }
 .rowcard:active, .press:active { transform: scale(0.975); }
 .name { font-size: 19px; font-weight: 700; line-height: 1.3; }
-.sub { font-size: 14px; color: var(--ink2); font-weight: 500; line-height: 1.3; }
-.pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; font-size: 14px; font-weight: 700; white-space: nowrap; }
+.sub { font-size: 16px; color: var(--ink2); font-weight: 500; line-height: 1.3; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; font-size: 15px; font-weight: 700; white-space: nowrap; }
 .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; }
 .hr { height: 1px; background: var(--line); margin: 0 16px; }
 
@@ -65,7 +65,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 
 .sheet { background: #fff; border-radius: 28px 28px 0 0; box-shadow: 0 -6px 24px rgba(21, 23, 28, 0.06); padding: 18px 22px calc(22px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px; }
 /* The voice button floats over the list: no panel behind it, so the list stays visible. */
-.fab-wrap { position: absolute; left: 0; right: 0; bottom: calc(18px + env(safe-area-inset-bottom)); display: flex; justify-content: center; pointer-events: none; z-index: 5; }
+.fab-wrap { position: absolute; left: 0; right: 0; bottom: 0; padding: 28px 18px calc(18px + env(safe-area-inset-bottom)); display: flex; justify-content: center; pointer-events: none; z-index: 5; background: linear-gradient(180deg, rgba(247, 245, 240, 0) 0%, var(--paper) 42%); }
 .fab { pointer-events: auto; display: flex; align-items: center; gap: 14px; padding: 8px 26px 8px 8px; border-radius: 999px; text-align: left;
   background: rgba(255, 255, 255, 0.82); -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5);
   box-shadow: 0 0 0 1px rgba(21, 23, 28, 0.05), 0 14px 34px rgba(42, 42, 122, 0.22), 0 2px 6px rgba(21, 23, 28, 0.08); }
@@ -124,3 +124,21 @@ table.form td { padding: 11px 8px; border-bottom: 1px solid var(--line); font-we
   .orb-ring, .orb-bar, .orb-dots b { animation: none; }
   .btn, .rowcard, .tile { transition: none; }
 }
+
+/* Round 3: one next child in front, a live card while a phone call records a visit. */
+.fab { width: 100%; }
+.hero { display: flex; flex-direction: column; gap: 12px; padding: 18px 18px 16px; text-align: left; width: 100%; box-shadow: 0 0 0 2px var(--brand-tint), var(--shadow); }
+.heroask { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-radius: 16px; background: var(--brand-tint); color: var(--brand-deep); font-size: 17px; font-weight: 700; }
+.live { display: flex; align-items: center; gap: 14px; padding: 14px 16px; }
+.livedot { width: 12px; height: 12px; border-radius: 50%; background: #2E8B57; box-shadow: 0 0 0 0 rgba(46, 139, 87, 0.5); animation: livepulse 1.6s ease-out infinite; flex: none; }
+@keyframes livepulse { 0% { box-shadow: 0 0 0 0 rgba(46, 139, 87, 0.5); } 100% { box-shadow: 0 0 0 12px rgba(46, 139, 87, 0); } }
+.heard { margin: 14px 22px 0; padding: 12px 16px; border-radius: 16px; background: #fff; box-shadow: var(--shadow-s); }
+.heard q { quotes: '“' '”'; font-size: 17px; font-weight: 600; color: var(--ink); }
+.gain { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 5px 12px; border-radius: 999px; font-size: 15px; font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { .livedot { animation: none; } }
+
+.panel .phonetest p { margin-bottom: 8px; }
+.panel .calllog { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-family: 'Anek Devanagari Variable', system-ui, sans-serif; font-size: 14px; }
+.panel .calllog li { padding: 8px 10px; border-radius: 12px; background: #F4F3F8; }
+.panel .calllog li.her { background: #EEF6F0; align-self: flex-end; max-width: 85%; }
+.panel .calllog b { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: #6a6e76; font-family: system-ui, sans-serif; }

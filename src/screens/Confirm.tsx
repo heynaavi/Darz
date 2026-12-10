@@ -123,7 +123,13 @@ export function Confirm({ draft, onYes, onCorrect, onFix, onCancel, setSink }: {
             {notes.map((n) => <span key={n} className="chip" style={hl === 'notes' ? { background: 'var(--brand-tint)' } : undefined}>{n}</span>)}
           </div>
         )}
-        <p className="pad muted" data-in style={{ margin: '16px 0 12px', fontSize: 15 }}>नंबर ग़लत है? उसे छूकर सिर्फ़ वही दोबारा बोलिए।</p>
+        {draft.heard && (
+          <div className="heard" data-in>
+            <span className="label" style={{ display: 'block', marginBottom: 2 }}>आपने कहा</span>
+            <q>{draft.heard}</q>
+          </div>
+        )}
+        <p className="pad muted" data-in style={{ margin: '16px 0 12px', fontSize: 16 }}>नंबर ग़लत है? उसे छूकर सिर्फ़ वही दोबारा बोलिए।</p>
       </div>
 
       <div className="sheet" data-in>

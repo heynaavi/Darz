@@ -43,8 +43,8 @@ Then open **http://localhost:3000** in **Chrome or Edge**.
 |---|---|
 | **One command** | `docker compose up` builds and starts everything |
 | **Port** | `3000:3000`, and it serves the app itself |
-| **Keys** | None. No `.env` file is needed; `.env.example` is there only to say so |
-| **Server** | None. The whole app runs in the browser |
+| **Keys** | None. No `.env` file is needed. Twilio settings in `.env.example` only turn on the phone line |
+| **Server** | The app runs in the browser. A small phone server (port 8080) answers calls and shares phone records with the app |
 | **Checked** | A [GitHub Action](.github/workflows/docker-check.yml) runs the same command on a clean Linux machine on every push |
 
 Without Docker: `npm install`, then `npm run dev` (Node 22 or newer).
@@ -82,6 +82,32 @@ The evaluator panel says why, in English, under "This browser". The usual causes
 In every case the app says so and offers a text box, and the panel's samples still run the whole flow.
 
 </details>
+
+## Round 3: Darz on any phone
+
+She doesn't need a smartphone. She calls a number, says the visit in Hindi, hears it read back, says "haan", and hears the zone.
+The record appears in the app within seconds, with a live card on the home screen while the call runs.
+
+The call runs on the same repair loop as the app ([`src/lib/flow.ts`](src/lib/flow.ts), [`src/lib/call.ts`](src/lib/call.ts)).
+Twilio's ConversationRelay turns her speech into text and our replies into speech (Hindi: Deepgram in, ElevenLabs out).
+
+| On the phone | What Darz does |
+|---|---|
+| Silence | Asks once more, then offers the keypad |
+| Keypad | A digit picks the child by number (0 reads the list). For a number: digits, `*` for the point, `#` to finish (8 * 3 # = 8.3) |
+| "dobara bolo" | Says the last line again |
+| "ruko", "ek minute" | Waits while she weighs the child, until she says "haan" |
+| "nahi" over the read-back | Asks which is wrong, then takes only that number |
+| Hangs up mid-visit | Saves nothing, and the next call mentions it |
+| Same child twice in a day | The read-back says it will replace today's record |
+| Unknown number | Refused politely, when `DARZ_WORKERS` is set |
+| Weight not gained since last month | Said out loud, even in the green zone |
+
+**Try it without a phone or any keys:** `docker compose up`, open the app, and use **Phone line → Play a whole call** in the evaluator panel.
+It talks to the same server over the same messages Twilio sends. From a terminal: `npm run test-call`.
+
+**Turn on the real line:** copy `.env.example` to `.env`, set `PUBLIC_URL` (a public https address for port 8080, e.g. a
+Cloudflare Tunnel) and `TWILIO_AUTH_TOKEN`, then point your Twilio number's Voice webhook at `PUBLIC_URL/voice`.
 
 ## When it mishears
 
@@ -149,8 +175,9 @@ tested, it works with no key, and it cannot invent a number.
 npm test
 ```
 
-22 tests cover the parser, name matching, WHO zones, read-back, the sample children and choosing
-between the recogniser's guesses, including the three must-pass sentences from our Round 1 prompt.
+37 tests cover the parser, name matching, WHO zones, read-back, the sample children, choosing
+between the recogniser's guesses and whole phone calls (keypad, silence, corrections, hang-ups),
+including the three must-pass sentences from our Round 1 prompt.
 
 <details>
 <summary><b>Project layout</b></summary>

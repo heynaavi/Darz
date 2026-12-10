@@ -1,8 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ROSTER, childById } from './data/roster';
-import { parseUtterance } from './lib/parse';
-import { matchChild, pickCandidate } from './lib/match';
-import { assess, checkValue } from './lib/growth';
+import { nextView, onVisit, onField, onCheck, onWhich, onCorrect, makeRecord, GIVE_UP_FIELD } from './lib/flow';
 import { store, today, useStore } from './lib/store';
 import { cancelVoice, setSlow, beep } from './lib/speech';
 import { emptyDraft, type Draft, type Field, type Sink, type View } from './types';
@@ -14,37 +11,6 @@ import { WhichChild, CheckValue } from './screens/Repair';
 import { Summary, FormView } from './screens/Summary';
 import { Profile } from './screens/Profile';
 import { Panel } from './ui/Panel';
-
-const FIELDS: Field[] = ['weight', 'height'];
-const GIVE_UP_NAME = 'बच्चे का नाम समझ नहीं आया। सूची में से बच्चे को छू लीजिए।';
-const GIVE_UP_FIELD = 'यह रिकॉर्ड अधूरा रहा, इसलिए सेव नहीं किया। बाद में फिर कोशिश कीजिए।';
-
-/** Decides the next screen from what is known. This is the whole repair loop in one place. */
-export function nextView(d: Draft): View {
-  if (!d.childId) {
-    if (d.candidates && d.candidates.length > 1) return { name: 'which', draft: d };
-    if (d.tries.name >= 2) return { name: 'home', toast: GIVE_UP_NAME };
-    return { name: 'listen', purpose: 'name', draft: d };
-  }
-  const child = childById(d.childId);
-  // First question what was heard, then ask for what is missing.
-  for (const f of FIELDS) {
-    const v = d[f];
-    if (v === undefined || d.accepted[f] === v) continue;
-    if (!checkValue(child, f, v).ok) {
-      if (d.tries.check >= 3) return { name: 'home', toast: GIVE_UP_FIELD };
-      return { name: 'check', field: f, draft: d };
-    }
-  }
-  for (const f of FIELDS) {
-    if (d[f] !== undefined) continue;
-    if (d.tries[f] >= 2) return { name: 'home', toast: GIVE_UP_FIELD };
-    return { name: 'listen', purpose: f, draft: d };
-  }
-  return { name: 'confirm', draft: d };
-}
-
-const ageOf = (p: ReturnType<typeof parseUtterance>) => ({ months: p.ageYearsOnly === undefined ? p.ageMonths : undefined, yearsOnly: p.ageYearsOnly });
 
 export default function App() {
   const [view, setView] = useState<View>({ name: 'home' });
@@ -59,69 +25,18 @@ export default function App() {
   const advance = (d: Draft) => go(nextView(d));
   const setSink = (f: Sink | null) => { sink.current = f; };
 
-  const onVisitText = (text: string, draft: Draft) => {
-    const p = parseUtterance(text);
-    if (p.cancel) return go({ name: 'home' });
-    const d: Draft = { ...draft, notes: Array.from(new Set([...draft.notes, ...p.notes])), followUp: p.followUp ?? draft.followUp, low: p.low, tries: { ...draft.tries }, accepted: { ...draft.accepted } };
-    if (!d.childId) {
-      const m = matchChild(text, ROSTER, ageOf(p));
-      if (m.child) d.childId = m.child.id;
-      else if (m.candidates.length > 1) d.candidates = m.candidates.map((c) => c.id);
-      else d.tries.name++;
-    }
-    if (p.weight !== undefined) d.weight = p.weight;
-    if (p.height !== undefined) d.height = p.height;
-    advance(d);
-  };
-
-  const onFieldText = (field: Field, text: string, draft: Draft) => {
-    const p = parseUtterance(text, field);
-    if (p.cancel) return go({ name: 'home' });
-    const d: Draft = { ...draft, tries: { ...draft.tries }, accepted: { ...draft.accepted }, low: draft.low.filter((f) => f !== field) };
-    const other: Field = field === 'weight' ? 'height' : 'weight';
-    if (p[field] !== undefined) { d[field] = p[field]; delete d.accepted[field]; }
-    else if (draft[field] === undefined) d.tries[field]++;
-    if (p[other] !== undefined && p[field] !== undefined) d[other] = p[other];
-    advance(d);
-  };
-
-  const onCheckText = (field: Field, text: string, draft: Draft) => {
-    const p = parseUtterance(text, field);
-    if (p.cancel) return go({ name: 'home' });
-    const d: Draft = { ...draft, tries: { ...draft.tries, check: draft.tries.check + 1 }, accepted: { ...draft.accepted } };
-    const v = p[field];
-    if (v !== undefined) {
-      // Said the same unusual number twice: she means it. Accept it rather than argue.
-      if (Math.abs(v - draft[field]!) < 0.051) d.accepted[field] = v;
-      d[field] = v;
-    }
-    advance(d);
-  };
-
-  const onWhichText = (text: string, draft: Draft) => {
-    const p = parseUtterance(text);
-    if (p.cancel) return go({ name: 'home' });
-    const picked = pickCandidate(text, (draft.candidates || []).map(childById), ageOf(p));
-    if (picked) return advance({ ...draft, childId: picked.id, candidates: undefined });
-    const tries = { ...draft.tries, name: draft.tries.name + 1 };
-    if (tries.name >= 3) return go({ name: 'home', toast: GIVE_UP_NAME });
-    go({ name: 'which', draft: { ...draft, tries } });
-  };
+  const onVisitText = (text: string, draft: Draft) => go(onVisit(text, draft));
+  const onFieldText = (field: Field, text: string, draft: Draft) => go(onField(field, text, draft));
+  const onCheckText = (field: Field, text: string, draft: Draft) => go(onCheck(field, text, draft));
+  const onWhichText = (text: string, draft: Draft) => go(onWhich(text, draft));
+  const onCorrectText = (text: string, draft: Draft) => go(onCorrect(text, draft));
 
   const save = (d: Draft) => {
-    const c = childById(d.childId!);
-    const a = assess(c.sex, c.ageMonths, d.weight!, d.height!);
-    if (!a) return go({ name: 'check', field: 'height', draft: d });
-    store.save({ childId: c.id, date: today(), weight: d.weight!, height: d.height!, notes: d.notes, followUp: d.followUp, zone: a.zone, z: a.z, sd3: a.sd3, sd2: a.sd2, at: Date.now() });
+    const rec = makeRecord(d, today(), Date.now(), 'app');
+    if (!rec) return go({ name: 'check', field: 'height', draft: d });
+    store.save(rec);
     beep('ok');
-    go({ name: 'result', childId: c.id });
-  };
-
-  const onCorrect = (text: string, draft: Draft) => {
-    const p = parseUtterance(text);
-    const d: Draft = { ...draft, accepted: { ...draft.accepted }, tries: { ...draft.tries }, low: draft.low };
-    for (const f of FIELDS) if (p[f] !== undefined) { d[f] = p[f]; delete d.accepted[f]; d.low = d.low.filter((x) => x !== f); }
-    advance(d);
+    go({ name: 'result', childId: rec.childId });
   };
 
   /** A sample sentence always begins a fresh visit, whatever screen is showing. */
@@ -158,7 +73,7 @@ export default function App() {
       break;
     case 'confirm':
       screen = <Confirm draft={view.draft} setSink={setSink} onCancel={() => go({ name: 'home' })} onYes={() => save(view.draft)}
-        onCorrect={(t) => onCorrect(t, view.draft)} onFix={(f) => go({ name: 'listen', purpose: f, draft: view.draft })} />;
+        onCorrect={(t) => onCorrectText(t, view.draft)} onFix={(f) => go({ name: 'listen', purpose: f, draft: view.draft })} />;
       break;
     case 'result':
       screen = <Result childId={view.childId} setSink={setSink} onNext={() => go({ name: 'listen', purpose: 'visit', draft: emptyDraft() })}

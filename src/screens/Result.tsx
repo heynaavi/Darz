@@ -6,6 +6,7 @@ import { parseUtterance } from '../lib/parse';
 import { fmt } from '../lib/numbers';
 import { store, useStore, today } from '../lib/store';
 import { ZONES } from '../lib/zones';
+import { gainLine } from '../lib/say';
 import { listen, speak, beep, buzz, canListen, newToken, live, cancelVoice, hush } from '../lib/speech';
 import { ChildFace, Icon, Orb, reduceMotion, useScreenIn } from '../ui/bits';
 import type { Sink } from '../types';
@@ -24,6 +25,7 @@ export function Result({ childId, onNext, onDone, onVisit, setSink }: {
   const [mode, setMode] = useState<'speaking' | 'listening' | 'idle'>('speaking');
   const [loud, setLoud] = useState(false);
   const first = child.nameHi.split(' ')[0];
+  const gain = Math.round((rec.weight - child.last.weight) * 1000);
 
   // The bar is drawn from this child's own WHO lines, not fixed numbers.
   const lo = rec.sd3 - 1.2;
@@ -59,7 +61,7 @@ export function Result({ childId, onNext, onDone, onVisit, setSink }: {
     (async () => {
       beep(rec.zone === 'green' ? 'ok' : 'warn');
       if (rec.zone === 'red') buzz([120, 80, 120, 80, 240]);
-      await speak(z.say(first));
+      await speak([z.say(first), gainLine(child, rec.weight)].filter(Boolean).join(' '));
       if (!live(t) || fed) return;
       await speak('अगला बच्चा, या बस?');
       if (!live(t) || fed) return;
@@ -84,7 +86,7 @@ export function Result({ childId, onNext, onDone, onVisit, setSink }: {
             <i className="dot" style={{ background: z.solid, width: 12, height: 12 }} />{z.zoneName}
           </span>
           <span className="muted" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 600 }}>
-            <Icon name="check" size={15} weight={2.8} />सेव हो गया · फ़ॉर्म भर गया
+            <Icon name={rec.via === 'phone' ? 'call' : 'check'} size={15} weight={2.8} />{rec.via === 'phone' ? 'फ़ोन से सेव हुआ' : 'सेव हो गया'} · फ़ॉर्म भर गया
           </span>
         </div>
 
@@ -95,6 +97,9 @@ export function Result({ childId, onNext, onDone, onVisit, setSink }: {
           </div>
           <h1 data-in style={{ marginTop: 10, fontSize: 46, fontWeight: 800, lineHeight: 1.18, letterSpacing: '-0.01em', color: z.deep }}>{z.headline}</h1>
           <div data-in style={{ fontSize: 18, fontWeight: 600, color: '#3A3D44' }}>{fmt(rec.weight)} किलो · {fmt(rec.height)} सेमी</div>
+          <span data-in className="gain" style={gain > 0 ? { background: ZONES.green.tint, color: ZONES.green.deep } : { background: ZONES.yellow.tint, color: ZONES.yellow.deep }}>
+            {gain > 0 ? `पिछले महीने से +${gain} ग्राम` : gain === 0 ? 'पिछले महीने से वज़न नहीं बढ़ा' : `पिछले महीने से ${-gain} ग्राम कम`}
+          </span>
         </div>
 
         <div className="pad" data-in style={{ paddingTop: 24 }}>
@@ -112,6 +117,9 @@ export function Result({ childId, onNext, onDone, onVisit, setSink }: {
             <span style={{ whiteSpace: 'nowrap' }}>{rec.sd3.toFixed(1)} से</span>
             <span>{rec.sd2.toFixed(1)} किलो से ठीक</span>
           </div>
+          <p className="muted" style={{ marginTop: 10, fontSize: 15, lineHeight: 1.45 }}>
+            {fmt(rec.height)} सेमी {child.ageMonths < 24 ? 'लंबाई' : 'ऊँचाई'} {child.sex === 'F' ? 'की लड़की' : 'के लड़के'} के लिए WHO मानक: {rec.sd3.toFixed(1)} किलो से कम गंभीर, {rec.sd2.toFixed(1)} किलो से कम वज़न कम।
+          </p>
         </div>
 
         <div className="card" data-in style={{ margin: '20px 22px 16px', padding: '18px 20px 20px', display: 'flex', flexDirection: 'column', gap: 4 }}>

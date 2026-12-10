@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { canListen, canSpeak, type ListenReport } from '../lib/speech';
 import { store } from '../lib/store';
+import { PhoneTest } from './PhoneTest';
 
 const SAMPLES: { title: string; note: string; text: string }[] = [
   { title: '1 · A full visit, with a self-correction', note: 'Height is corrected mid-sentence. Result: red zone.',
@@ -73,11 +74,14 @@ export function Panel({ feed, start, force }: { feed(text: string): void; start(
         <button>Send</button>
       </form>
 
+      <h3>Phone line (any phone, no app)</h3>
+      <PhoneTest />
+
       <h3>This browser</h3>
       <div className="st"><i style={{ background: canListen() && secure ? '#2E8B57' : '#C0392B' }} />Speech recognition: {canListen() ? (secure ? 'available (tap the big button and speak Hindi)' : 'needs https or localhost') : 'not available. Use Chrome or Edge.'}</div>
       {why && <div className="st" role="status"><i style={{ background: why.ok ? '#2E8B57' : '#D99A00' }} /><span>{why.text}</span></div>}
       <div className="st"><i style={{ background: canSpeak() ? '#2E8B57' : '#C0392B' }} />Spoken read-back: {canSpeak() ? 'available' : 'not available'}</div>
-      <p style={{ marginTop: 10 }}><small>No API keys are used. Understanding is rule-based and runs in the browser; growth zones come from the WHO 2006 tables bundled with the app. Chrome's speech recognition needs internet.</small></p>
+      <p style={{ marginTop: 10 }}><small>The app itself uses no API keys. Understanding is rule-based and runs in the browser; growth zones come from the WHO 2006 tables bundled with the app. Chrome's speech recognition needs internet.</small></p>
       <p><button onClick={() => { store.reset(); feed('__home__'); }} style={{ textDecoration: 'underline', fontSize: 13 }}>Reset today's records</button></p>
     </aside>
   );

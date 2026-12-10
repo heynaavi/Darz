@@ -1,0 +1,19 @@
+# The Darz phone server: answers Twilio calls and keeps the records the app shows.
+# It starts with no keys; without Twilio settings the phone line is simply off.
+FROM node:22-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+RUN npm run server:build
+
+FROM node:22-alpine
+WORKDIR /app
+ENV NODE_ENV=production PORT=8080 DATA_DIR=/data
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
+COPY --from=build /app/dist-server ./dist-server
+COPY server/test-call.mjs ./server/test-call.mjs
+VOLUME /data
+EXPOSE 8080
+CMD ["node", "dist-server/index.js"]

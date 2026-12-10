@@ -1,9 +1,31 @@
 # Start with:  docker compose up
 # Then open:   http://localhost:3000   (Chrome or Edge, so speech recognition is available)
-# No .env file and no API keys are needed.
+# No .env file and no API keys are needed. The phone line turns on only when Twilio settings
+# are given (see .env.example); everything else works without them.
 services:
   web:
     build: .
     ports:
       - "3000:3000"
+    depends_on:
+      - phone
     restart: unless-stopped
+  phone:
+    build:
+      context: .
+      dockerfile: Dockerfile.phone
+    ports:
+      - "8080:8080"
+    environment:
+      - PUBLIC_URL=${PUBLIC_URL:-}
+      - TWILIO_AUTH_TOKEN=${TWILIO_AUTH_TOKEN:-}
+      - TWILIO_ACCOUNT_SID=${TWILIO_ACCOUNT_SID:-}
+      - TWILIO_API_KEY=${TWILIO_API_KEY:-}
+      - TWILIO_API_SECRET=${TWILIO_API_SECRET:-}
+      - TWILIO_TWIML_APP_SID=${TWILIO_TWIML_APP_SID:-}
+      - DARZ_WORKERS=${DARZ_WORKERS:-}
+    volumes:
+      - darz-data:/data
+    restart: unless-stopped
+volumes:
+  darz-data:
