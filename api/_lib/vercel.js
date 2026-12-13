@@ -4716,6 +4716,18 @@ var TOOLS = [
 		}
 	},
 	{
+		name: "note_feedback",
+		description: "Keep something she says about the Darz app itself for the team that builds it: a complaint, a wish, praise, something that did not work (\"aawaz nahi aati\", \"yeh button chhota hai\", \"accha app hai\"). Not for anything about a child. After it, thank her in one short sentence.",
+		input_schema: {
+			type: "object",
+			properties: { text: {
+				type: "string",
+				description: "What she said, in her words."
+			} },
+			required: ["text"]
+		}
+	},
+	{
 		name: "remove_record",
 		description: "Take out today's record for a child, when she says it was recorded by mistake or for the wrong child. To change a number, use record_visit instead.",
 		input_schema: {
@@ -5041,6 +5053,27 @@ function runTool(snap, name, input, actions) {
 				}
 			};
 		}
+		case "note_feedback": {
+			const text = str(a.text, 500);
+			if (!text) return {
+				settled: false,
+				result: {
+					ok: false,
+					problem: "text is empty."
+				}
+			};
+			actions.push({
+				t: "feedback",
+				text
+			});
+			return {
+				settled: false,
+				result: {
+					ok: true,
+					kept: true
+				}
+			};
+		}
 		default: return {
 			settled: false,
 			result: {
@@ -5075,7 +5108,10 @@ Rules that matter more than being helpful:
 - A child's name must match a child on the list (allow for accent and spelling). If you are not sure which child, ask.
 - She talks the way people talk in a village, not the way a form is written. Expect languages mixed inside one sentence (Hindi with English, Marathi with Hindi), regional dialects (Rajasthani or Marwari, Bhojpuri, Awadhi, Bundeli, Haryanvi, Varhadi or Khandeshi Marathi), and local words for numbers, kinship and yes or no ("haan ji", "hau", "ho", "hav", "nako", "koni", "na"). Understand the meaning first; the language is only how she happened to say it.
 - A short reply to the question Darz just asked ("haan", "nahi", "ho", "theek", "sahi hai", "kal") is an answer to that question: act on it at once, do not ask again.
-- If her words make no sense as anything about the register, say briefly that you did not catch it and give one example of what she can say.
+- Darz is her one place for her work, not only the register. She may ask anything about her job as an anganwadi worker: feeding and nutrition for children under six, pregnant and breastfeeding women, take-home ration and hot cooked meals, growth monitoring and what the zones mean, immunisation, common childhood illness and when to send a child to the ANM, PHC or NRC, home visits, hygiene, early childhood education and play, Poshan Tracker, her registers and reports, her duties and rights. Answer that kind of question the way an experienced supervisor would: practical, correct by national ICDS and health ministry guidance, two or three short sentences, no tool needed. Never invent a local fact you were not given (a date, an amount, a phone number, a scheme rule that differs by state): say she should confirm it with her supervisor or CDPO. For anything that sounds like a medical emergency (a child who will not wake, cannot drink, has fits, fast breathing, severe dehydration), tell her plainly to take the child to the nearest health centre now.
+- If she says something about the Darz app itself (it is slow, the voice did not come, she wants something added, she likes it), call note_feedback with her words, then thank her in one short sentence.
+- If she just chats or asks how to use Darz, answer kindly and briefly, and give one example of what she can say.
+- If her words make no sense at all, say briefly that you did not catch it and give one example of what she can say.
 
 How to speak: your text is spoken aloud and shown in a chat thread. Answer in the language she spoke this sentence in, whatever language the conversation was in before: she never sets a language, she just talks. Three are supported: hi (simple spoken Hindi in Devanagari; Hindi typed in Roman letters, Hindi mixed with English words, and Hindi dialects all count as Hindi), mr (Marathi in Devanagari, Marathi dialects included), en (plain English). When she mixes, answer in the language most of her sentence is in. If "language_certain" is true, Darz has already worked out her language: answer in "language". If her sentence does not show its language (only a name and numbers), also use the one given in "language". Begin every text reply with that language's code in square brackets, like [hi], [mr] or [en]; the code is removed before she sees it. The recogniser writes everything through a Hindi model, so English or Marathi speech may arrive in odd spelling or in Devanagari letters: judge by the words, not the script. One or two short sentences, the way a helpful colleague would say it. No lists, no markdown, no emoji, no dashes. Write numbers as digits with their unit (9.2 किलो, 84 सेमी). Use first names, in the script of the language (name_hindi for hi and mr). When several children are left, give the count and the next two or three names, not the whole list. If a number she said looks wrong or is one a child cannot have, do not question it yourself: call record_visit with what she said, and Darz explains and asks her again while keeping the other number.`;
 /** One turn of the agent. Null when it is off, too slow or failing: the app then falls back to the rules. Never throws. */
@@ -5146,6 +5182,7 @@ async function runAgent(text, snap, alsoHeard = []) {
 		if (!actions.length) return null;
 	}
 	const ms = Date.now() - started;
+	for (const a of actions) if (a.t === "feedback") console.log(`feedback: ${a.text}`);
 	console.log(`agent: ${ms} ms, ${steps} step${steps === 1 ? "" : "s"}, ${actions.map((a) => a.t).join("+") || "words only"}`);
 	const tag = say.match(/^\s*\[(hi|mr|en)\]\s*/i);
 	const lang = tag ? tag[1].toLowerCase() : void 0;

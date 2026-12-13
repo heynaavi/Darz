@@ -44,7 +44,8 @@ export type Action =
   | { t: 'absent'; child: string }
   | { t: 'add'; ref: string; nameHi: string; nameEn: string; sex: 'F' | 'M'; ageMonths?: number }
   | { t: 'refer'; child: string; status: 'done' | 'tomorrow' }
-  | { t: 'remove'; child: string };
+  | { t: 'remove'; child: string }
+  | { t: 'feedback'; text: string };
 
 export interface AgentReply {
   actions: Action[];
@@ -98,6 +99,11 @@ export const TOOLS = [
     name: 'set_referral',
     description: 'For a child in the red zone today: note that she has referred the child to the NRC ("done"), or will do it tomorrow ("tomorrow").',
     input_schema: { type: 'object' as const, properties: { child_id: { type: 'string' }, status: { type: 'string', enum: ['done', 'tomorrow'] } }, required: ['child_id', 'status'] },
+  },
+  {
+    name: 'note_feedback',
+    description: "Keep something she says about the Darz app itself for the team that builds it: a complaint, a wish, praise, something that did not work (\"aawaz nahi aati\", \"yeh button chhota hai\", \"accha app hai\"). Not for anything about a child. After it, thank her in one short sentence.",
+    input_schema: { type: 'object' as const, properties: { text: { type: 'string', description: 'What she said, in her words.' } }, required: ['text'] },
   },
   {
     name: 'remove_record',
@@ -253,6 +259,12 @@ export function runTool(snap: Snapshot, name: string, input: unknown, actions: A
       c.today = undefined;
       actions.push({ t: 'remove', child: c.id });
       return { settled: true, result: { ok: true, say_nothing_more: true } };
+    }
+    case 'note_feedback': {
+      const text = str(a.text, 500);
+      if (!text) return { settled: false, result: { ok: false, problem: 'text is empty.' } };
+      actions.push({ t: 'feedback', text });
+      return { settled: false, result: { ok: true, kept: true } };
     }
     default:
       return { settled: false, result: { ok: false, problem: `There is no tool called ${name}.` } };

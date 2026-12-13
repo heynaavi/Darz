@@ -1,13 +1,14 @@
 // The whole app on one screen: a thread and a microphone. She speaks, Darz acts, and the thread is the day's log.
 // What a sentence means is decided in src/lib/talk.ts; this file listens, speaks and draws.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ROSTER, WORKER, type Child } from '../data/roster';
 import { parseUtterance } from '../lib/parse';
 import { matchChild } from '../lib/match';
 import { chooseBest } from '../lib/choose';
 import { checkValue } from '../lib/growth';
 import { fmt } from '../lib/numbers';
-import { store, useStore, today, todays, todayHi, type Item, type Rec } from '../lib/store';
+import { store, useStore, today, todays, todayHi, chatStart, type Item, type Rec } from '../lib/store';
+import { suggest, type Suggestion } from '../lib/suggest';
 import { dayOf } from '../lib/progress';
 import { T, type Lang } from '../lib/lang';
 import { ZONES } from '../lib/zones';
@@ -32,6 +33,9 @@ const HELP: Record<Problem, string> = {
 };
 
 // What she can say, in the language the screen is in. A tap says it for her.
+/** "Nayi baat shuru karo": a fresh chat, by voice. */
+const NEW_CHAT = /^(chalo\s+)?(nayi|nai|naya|new|navin)\s+(baat|baatcheet|batchit|chat|conversation|sanvad|samvad)|^(चलो\s+)?(नई|नया|नवीन)\s+(बात|बातचीत|चैट|संवाद)/i;
+
 const EXAMPLES: Record<Lang, { text: string; tag: string }[]> = {
   hi: [
     { text: 'रवि, बारह किलो आठ सौ, लंबाई चौरानवे', tag: 'दर्ज' },
@@ -153,6 +157,13 @@ export function Talk({ memo, feed, setSink, onProfile, onSummary }: {
     listenOnce(true);
   };
 
+  /** A card on the empty chat: start that visit, note the referral, or say its sentence. */
+  const idea = (e: Suggestion) => {
+    if (e.kind === 'visit') { voice.current = true; local(startFor(e.child.id, stRef.current, lang)); return; }
+    if (e.kind === 'refer') { store.push([{ k: 'said', text: e.text }]); refer(e.child.id, 'done'); return; }
+    send(e.text);
+  };
+
   /** Darz says its line again when she taps it: inside a tap, phones always let sound play. */
   const again = async (line: string) => {
     const tk = newToken();
@@ -166,7 +177,20 @@ export function Talk({ memo, feed, setSink, onProfile, onSummary }: {
   };
 
   /** One sentence from her, spoken, typed or tapped. `shown` is what the thread shows when it differs (a button's label). */
+  /** A fresh chat. What came before stays above it, for when she scrolls up. */
+  const freshChat = () => {
+    newToken();
+    hush();
+    keep({ ...stRef.current, open: null, queue: [] });
+    store.newChat();
+    setOpenId(null);
+    setProblem(null);
+    setPhase('idle');
+    beep('ok');
+  };
+
   const respond = (text: string, shown?: string, auto = true) => {
+    if (NEW_CHAT.test(text.trim())) { freshChat(); return; }
     const tk = newToken();
     hush();
     setProblem(null);
@@ -258,31 +282,49 @@ export function Talk({ memo, feed, setSink, onProfile, onSummary }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recs.length]);
 
-  // The newest line is always in view.
-  useEffect(() => {
-    const el = scroller.current;
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior: thread.length ? 'smooth' : 'auto' });
-  }, [thread.length, phase, st.open, heard, typing]);
 
   // The thread is read as turns: what she said, and what came of it. Every turn but the last is one line in the
   // log; only the turn in hand is shown in full. A record that was later corrected shows once, where it was corrected.
+  const start = chatStart(s);
   const turns = useMemo(() => {
     const newest = new Map<string, string>();
     for (const i of thread) if (i.k === 'record') newest.set(`${i.childId}|${i.date}`, i.id);
     const list: Turn[] = [];
-    for (const i of thread.slice(-200)) {
-      if (i.k === 'said' || !list.length || list[list.length - 1].date !== i.date) list.push({ id: i.id, date: i.date, out: [] });
+    const chatOf = (at: number) => Math.max(0, ...(s.chats || []).filter((c) => c <= at));
+    for (const i of thread) {
+      const prev = list[list.length - 1];
+      if (i.k === 'said' || !prev || prev.date !== i.date || prev.chat !== chatOf(i.at)) list.push({ id: i.id, at: i.at, chat: chatOf(i.at), date: i.date, out: [] });
       const turn = list[list.length - 1];
       if (i.k === 'said') turn.said = i.text;
       else if (i.k === 'darz') turn.darz = turn.darz ? `${turn.darz} ${i.text}` : i.text;
       else if (i.k !== 'record' || newest.get(`${i.childId}|${i.date}`) === i.id) turn.out.push(i);
     }
     return list;
-  }, [thread]);
-  const last = turns[turns.length - 1];
-  const now = last && last.date === today() ? last : undefined;
-  const log = (now ? turns.slice(0, -1) : turns).filter((x) => x.out.length || x.darz);
-  const quietDay = !thread.some((i) => i.date === today());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [thread, s.chats]);
+  // The chat in hand, and every chat before it (shown above, when she scrolls up).
+  const current = turns.filter((x) => x.at >= start);
+  const before = turns.filter((x) => x.at < start && (x.out.length || x.darz));
+  const now = current[current.length - 1];
+  const log = current.slice(0, -1).filter((x) => x.out.length || x.darz);
+  const quietDay = !current.length;
+  const ideas = useMemo(() => (quietDay ? suggest(s, lang) : []), [quietDay, s, lang]);
+
+  // An empty chat fills the screen, so earlier chats are there only when she scrolls up.
+  const [tall, setTall] = useState(0);
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => setTall(el.clientHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // The newest line is always in view.
+  useEffect(() => {
+    const el = scroller.current;
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: current.length ? 'smooth' : 'auto' });
+  }, [thread.length, phase, st.open, heard, typing, start, tall]);
 
   // What has been understood so far, shown while she is still speaking.
   const seen = useMemo(() => {
@@ -306,7 +348,10 @@ export function Talk({ memo, feed, setSink, onProfile, onSummary }: {
     <div className="screen tk">
       <header className="tk-top">
         <span className="tk-date">{dateL(todayHi())} · {lang === 'en' ? WORKER.centreEn : WORKER.centreHi}</span>
-        <button className="press" onClick={onProfile} aria-label={t('सेटिंग')}><WorkerFace size={38} /></button>
+        <span className="tk-topr">
+          {!quietDay && <button className="tk-new press" onClick={freshChat} aria-label={t('नई बातचीत')}><Icon name="plus" size={18} weight={2.6} />{t('नई')}</button>}
+          <button className="press" onClick={onProfile} aria-label={t('सेटिंग')}><WorkerFace size={38} /></button>
+        </span>
       </header>
       <button className="tk-day press" onClick={() => setSheet(true)} aria-label={t('बच्चों की सूची')}>
         <span className="tk-n"><b key={day.done.length}>{day.done.length}</b><small> / {total} {t('बच्चे')}</small></span>
@@ -321,6 +366,8 @@ export function Talk({ memo, feed, setSink, onProfile, onSummary }: {
 
       <div className="tk-thread scroll" ref={scroller}>
         <div className="tk-items">
+          {before.length > 0 && <Log turns={before} records={s.records} lang={lang} openId={openId} onToggle={(id) => setOpenId(openId === id ? null : id)} history />}
+          {before.length > 0 && !quietDay && <div className="tk-chathead">{t('अभी की बातचीत')}</div>}
           {log.length > 0 && <Log turns={log} records={s.records} lang={lang} openId={openId} onToggle={(id) => setOpenId(openId === id ? null : id)} />}
 
           {now?.said && <div key={now.id} className="tk-said">“{now.said}”</div>}
@@ -328,13 +375,17 @@ export function Talk({ memo, feed, setSink, onProfile, onSummary }: {
           {now?.darz && phase !== 'thinking' && <div key={now.id + 'd'} className={'tk-voice' + (spoken && now.darz.includes(spoken.line) ? ' live' : '')}><i className="tk-me" aria-hidden>द</i><span role="button" tabIndex={0} title={t('फिर से सुनिए')} onClick={() => void again(now.darz!)} onKeyDown={(e) => { if (e.key === 'Enter') void again(now.darz!); }}><Said text={now.darz} spoken={spoken} /></span></div>}
 
           {quietDay && !st.open && phase === 'idle' && (
-            <div className="tk-hello">
-              <WorkerFace size={132} wave />
+            <div className="tk-hello" style={tall ? { minHeight: tall - 8 } : undefined}>
+              {before.length > 0 && <span className="tk-up"><Icon name="up" size={14} weight={2.4} />{t('पिछली बातचीत ऊपर है')}</span>}
+              <WorkerFace size={before.length ? 96 : 132} wave />
               <h1>{t('नमस्ते')} {lang === 'en' ? WORKER.callEn : 'दीदी'}{lang === 'en' ? '.' : '।'}<br /><span>{t('बोलिए, दर्ज हो जाएगा।')}</span></h1>
               <div className="tk-eg">
-                <span className="tk-label">{t('ऐसे बोलिए, या छूकर आज़माइए')}</span>
-                {EXAMPLES[lang].map((e) => (
-                  <button key={e.text} className="press" onClick={() => send(e.text)}>“{e.text}”<small>{t(e.tag)}</small></button>
+                <span className="tk-label">{t('आज के लिए: बोलिए, या छुइए')}</span>
+                {(ideas.length ? ideas : EXAMPLES[lang].map((e): Suggestion => ({ kind: 'say', text: e.text, tag: e.tag }))).map((e) => (
+                  <button key={e.text} className="press" onClick={() => idea(e)}>
+                    <span>“{e.text}”{e.kind === 'visit' && <em>{whyL(e)}</em>}{e.kind === 'refer' && <em>{t('आज गंभीर, अभी रेफ़र नहीं')}</em>}</span>
+                    <small>{t(e.tag)}</small>
+                  </button>
                 ))}
               </div>
             </div>
@@ -411,9 +462,32 @@ function Said({ text, spoken }: { text: string; spoken: Spoken | null }) {
 }
 
 /** One exchange: what she said, what was done about it, and anything Darz said that no card shows. */
-interface Turn { id: string; date: string; said?: string; darz?: string; out: Item[] }
+interface Turn { id: string; at: number; chat: number; date: string; said?: string; darz?: string; out: Item[] }
 
-const dayLabel = (date: string, lang: Lang) => new Date(date + 'T12:00:00').toLocaleDateString(lang === 'en' ? 'en-IN' : lang === 'mr' ? 'mr-IN' : 'hi-IN', { day: 'numeric', month: 'long' });
+const LOCALE = (lang: Lang) => (lang === 'en' ? 'en-IN' : lang === 'mr' ? 'mr-IN' : 'hi-IN');
+const timeL = (at: number, lang: Lang) => new Date(at).toLocaleTimeString(LOCALE(lang), { hour: 'numeric', minute: '2-digit' });
+/** Earlier chats are grouped by day for this week, then by week. */
+function groupLabel(date: string, lang: Lang): string {
+  const d = new Date(date + 'T12:00:00');
+  const n = new Date(today() + 'T12:00:00');
+  const days = Math.round((n.getTime() - d.getTime()) / 86400000);
+  if (days <= 0) return { hi: 'आज, पहले', mr: 'आज, आधी', en: 'Earlier today' }[lang];
+  if (days === 1) return { hi: 'बीता कल', mr: 'काल', en: 'Yesterday' }[lang];
+  if (days < 7) return d.toLocaleDateString(LOCALE(lang), { weekday: 'long', day: 'numeric', month: 'long' });
+  const mon = new Date(d.getTime() - ((d.getDay() + 6) % 7) * 86400000);
+  const sun = new Date(mon.getTime() + 6 * 86400000);
+  const f = (x: Date, m: boolean) => x.toLocaleDateString(LOCALE(lang), m ? { day: 'numeric', month: 'short' } : { day: 'numeric' });
+  return `${f(mon, mon.getMonth() !== sun.getMonth())} – ${f(sun, true)}`;
+}
+
+/** Why a child is on the empty chat's list. */
+function whyL(e: Extract<Suggestion, { kind: 'visit' }>): string {
+  if (e.why === 'pending') return t('अधूरा छोड़ा था');
+  const w = e.last?.weight !== undefined ? `${t('पिछले महीने')} ${fmt(e.last.weight)} ${t('किलो')}` : t('आज बाकी');
+  return e.why === 'red' ? `${w} · ${t('गंभीर')}` : e.why === 'yellow' ? `${w} · ${t('वज़न कम')}` : e.why === 'away' ? `${w} · ${t('पिछली बार नहीं आया')}` : w;
+}
+
+const dayLabel = (date: string, lang: Lang) => new Date(date + 'T12:00:00').toLocaleDateString(LOCALE(lang), { day: 'numeric', month: 'long' });
 
 /** What a log line says about one thing that was done. */
 function lineOf(i: Item, rec: Rec | undefined, lang: Lang): { c?: Child; dot?: string; title: string; right: string } | null {
@@ -433,11 +507,14 @@ function lineOf(i: Item, rec: Rec | undefined, lang: Lang): { c?: Child; dot?: s
 }
 
 /** Everything done before the turn in hand, one line each. A tap opens a line to show what she said. */
-function Log({ turns, records, lang, openId, onToggle }: { turns: Turn[]; records: Rec[]; lang: Lang; openId: string | null; onToggle(id: string): void }) {
+function Log({ turns, records, lang, openId, onToggle, history }: { turns: Turn[]; records: Rec[]; lang: Lang; openId: string | null; onToggle(id: string): void; history?: boolean }) {
   const rows: React.ReactNode[] = [];
-  let date = '';
+  let head = '';
+  let chat = -1;
   for (const turn of turns) {
-    if (turn.date !== date) { date = turn.date; rows.push(<div key={'d' + turn.id} className="tk-loghead">{turn.date === today() ? t('आज अब तक') : dayLabel(turn.date, lang)}</div>); }
+    const h = history ? groupLabel(turn.date, lang) : turn.date === today() ? t('आज अब तक') : dayLabel(turn.date, lang);
+    if (h !== head) { head = h; chat = turn.chat; rows.push(<div key={'d' + turn.id} className="tk-loghead">{h}</div>); }
+    else if (history && turn.chat !== chat) { chat = turn.chat; rows.push(<div key={'c' + turn.id} className="tk-logsep">{timeL(turn.at, lang)}</div>); }
     // A child added and weighed in one breath is one line, the record: it already says who.
     const weighed = new Set(turn.out.flatMap((i) => (i.k === 'record' ? [i.childId] : [])));
     const lines = turn.out.filter((i) => !(i.k === 'note' && i.tone === 'added' && weighed.has(i.childId))).map((i) => ({ i, l: lineOf(i, i.k === 'record' ? records.find((r) => r.childId === i.childId && r.date === i.date) : undefined, lang) })).filter((x) => x.l);

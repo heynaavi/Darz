@@ -397,3 +397,13 @@ table.form td { padding: 11px 8px; border-bottom: 1px solid var(--line); font-we
 /* Tapping Darz's line says it again. */
 .tk-voice > span[role='button'] { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .tk-voice > span[role='button']:active { background: #F6F3EC; }
+
+/* A new chat; earlier chats sit above the one in hand. */
+.tk-topr { display: flex; align-items: center; gap: 10px; }
+.tk-new { display: inline-flex; align-items: center; gap: 5px; height: 36px; padding: 0 13px 0 10px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-size: 15px; font-weight: 700; color: var(--ink); }
+.tk-chathead { align-self: center; font-size: 13px; font-weight: 700; color: var(--ink3); padding: 2px 0; }
+.tk-logsep { padding: 6px 14px 2px; font-size: 12px; font-weight: 600; color: var(--ink3); border-top: 1px dashed var(--line); }
+.tk-up { align-self: center; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--ink3); }
+.tk-eg button > span { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.tk-eg button em { font-style: normal; font-size: 13px; font-weight: 600; color: var(--ink3); }
+.tk-eg button:nth-of-type(4) { animation-delay: 0.4s; }

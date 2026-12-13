@@ -16,7 +16,7 @@ import { matchChild } from './match';
 import { nextView, onVisit, onField, onCheck, onWhich, onCorrect, makeRecord, namesAnother, ageOf, GIVE_UP_NAME } from './flow';
 import { understood, SMALL_TALK } from './reader';
 import { possible } from './growth';
-import { store, today, todays, type Item, type ItemBody, type Rec } from './store';
+import { store, today, todays, chatStart, type Item, type ItemBody, type Rec } from './store';
 import { dayOf, progressLine } from './progress';
 import { T, firstIn, sayWeightIn, sayHeightIn, wantsLang, heardLang, type Lang } from './lang';
 import { askFor, checkLine, whichLine, gainLine, summaryLine } from './say';
@@ -355,6 +355,7 @@ function act(r: AgentReply, b: Out, l: Lang): Out {
       }
       case 'absent': away(real(a.child), b, l); break;
       case 'refer': if (recOf(real(a.child))) refer(real(a.child), a.status, b, l); break;
+      case 'feedback': store.feedback(a.text); break;
       case 'remove': {
         const c = kid(real(a.child));
         if (c && store.removeRecord(c.id)) {
@@ -421,7 +422,7 @@ export function choose(childId: string, st: TalkState, l: Lang): Out {
 export const tapAnswer = (text: string, st: TalkState, io: IO) => handle(text, st, { ...io, read: async (x) => x, auto: false });
 
 /** The register as the agent sees it: every child, last month, today, and the last lines of the thread. */
-export function snapshot(lang: Lang, sure = false, thread: Item[] = store.get().thread || []): Snapshot {
+export function snapshot(lang: Lang, sure = false, thread: Item[] = (store.get().thread || []).filter((i) => i.at >= chatStart(store.get()))): Snapshot {
   const s = store.get();
   const d = today();
   const name = (id: string) => kid(id)?.nameEn ?? 'a child';

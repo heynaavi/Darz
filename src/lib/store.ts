@@ -45,8 +45,12 @@ interface State {
   pending?: Pending;
   /** Children she added herself, by voice or by typing, from Settings. */
   added?: Child[];
-  /** The conversation so far, oldest first. */
+  /** The conversation so far, oldest first, every chat together. */
   thread?: Item[];
+  /** When she started each new chat. A new day also starts one. */
+  chats?: number[];
+  /** What she told Darz about the app itself, kept so the team can read it. */
+  feedback?: { at: number; text: string }[];
 }
 
 const KEY = 'darz.v1';
@@ -89,12 +93,15 @@ export const store = {
     setAdded(state.added!);
     emit();
   },
-  /** Adds to the conversation. Only the last 240 lines are kept on the phone. */
+  /** A fresh chat: what came before stays, above it, when she scrolls up. */
+  newChat() { state = { ...state, chats: [...(state.chats || []), Date.now()].slice(-200) }; emit(); },
+  feedback(text: string) { state = { ...state, feedback: [...(state.feedback || []), { at: Date.now(), text: text.slice(0, 500) }].slice(-50) }; emit(); },
+  /** Adds to the conversation. Only the last 800 lines are kept on the phone. */
   push(items: ItemBody[]) {
     if (!items.length) return;
     const at = Date.now();
     const date = today();
-    state = { ...state, thread: [...(state.thread || []), ...items.map((b, i) => ({ ...b, id: `${at.toString(36)}${i}${Math.random().toString(36).slice(2, 5)}`, at: at + i, date }))].slice(-240) };
+    state = { ...state, thread: [...(state.thread || []), ...items.map((b, i) => ({ ...b, id: `${at.toString(36)}${i}${Math.random().toString(36).slice(2, 5)}`, at: at + i, date }))].slice(-800) };
     emit();
   },
   /** "Galti se likh diya, hata do": today's record for one child is taken out. */
@@ -162,4 +169,11 @@ export const todayHi = () => {
 export const inDaysHi = (n: number) => {
   const d = new Date(Date.now() + n * 86400000);
   return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+};
+
+/** When the chat in hand began: the last "new chat", or the start of today, whichever is later. */
+export const chatStart = (s: State) => {
+  const d = new Date();
+  const dayStart = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  return Math.max(dayStart, ...(s.chats || []));
 };
