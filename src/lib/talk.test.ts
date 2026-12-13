@@ -23,6 +23,24 @@ async function say(lines: string[], st: TalkState = freshState(), reply: AgentRe
 const clean = () => { for (const c of store.get().added || []) store.removeChild(c.id); store.reset(); store.setLang('hi'); asked = []; };
 beforeEach(clean);
 
+describe('short spoken answers are acted on at once, in any of the three languages or a dialect', () => {
+  const red = 'Pinky Devi, aath kilo teen sau, lambai chaurasi point paanch';
+  for (const [line, want] of [['refer kar diya', 'done'], ['haan ji, bhej diya', 'done'], ['रेफर केलं', 'done'], ['referred', 'done'], ['kal', 'tomorrow'], ['उद्या', 'tomorrow'], ['tomorrow', 'tomorrow']] as const) {
+    it(`"${line}" after a red zone notes the referral as ${want}`, async () => {
+      await say([red, line]);
+      expect(rec('c01')?.referral).toBe(want);
+      expect(asked).toEqual([]);
+    });
+  }
+  for (const yes of ['haan', 'hau', 'ho', 'haan ji', 'theek hai', 'हो', 'yes']) {
+    it(`"${yes}" keeps a doubtful number`, async () => {
+      await say(['Ravi, pandrah kilo, lambai tiranave', yes]);
+      expect(rec('c03')?.weight, yes).toBe(15);
+      expect(asked).not.toContain(yes);
+    });
+  }
+});
+
 describe('a visit the rules understand is saved at once', () => {
   it('saves Ravi without asking for a yes, and reads it back', async () => {
     const o = await say(['Ravi, baarah kilo aath sau, lambai tiranave']);

@@ -205,8 +205,7 @@ table.form td { padding: 11px 8px; border-bottom: 1px solid var(--line); font-we
 .tk-label { font-size: 13.5px; font-weight: 700; color: var(--ink3); }
 
 .tk-said { align-self: flex-end; max-width: 84%; background: var(--said); border-radius: 16px 16px 5px 16px; padding: 7px 12px 6px; font-size: 15.5px; font-weight: 500; line-height: 1.4; color: var(--ink2); margin-top: 4px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.tk-voice { display: flex; gap: 8px; align-items: flex-start; font-size: 17px; line-height: 1.45; color: var(--ink); font-weight: 500; padding: 2px 4px; max-width: 94%; }
-.tk-voice svg { flex: none; margin-top: 3px; }
+.tk-voice { align-self: flex-start; display: flex; gap: 9px; align-items: flex-start; max-width: 90%; font-size: 17px; line-height: 1.45; color: var(--ink); font-weight: 500; animation: tkin 0.3s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 
 .tk-rec { background: var(--card); border-radius: 20px; border: 1px solid var(--line); overflow: hidden; box-shadow: var(--shadow); }
 .tk-rec .head { display: flex; align-items: center; gap: 11px; padding: 12px 14px 0; }
@@ -377,3 +376,15 @@ table.form td { padding: 11px 8px; border-bottom: 1px solid var(--line); font-we
 @media (prefers-reduced-motion: reduce) {
   .tk-top, .tk-day, .tk-dock, .tk-n b, .tk-pills i.on, .tk-rec > *, .tk-ask > *, .tk-ans > *, .tk-rec .saved svg, .tk-hello > *, .tk-eg button, .tk-hello .face.wave img, .tk-list button, .tk-line, .tk-state, .tk-mic.idle::after { animation: none; }
 }
+
+/* Who said what: her words sit in warm sand on the right, Darz's in white on the left with its mark. Two tones, no new colour. */
+.tk-voice > span { background: var(--card); border: 1px solid var(--line); border-radius: 5px 16px 16px 16px; padding: 8px 13px 7px; box-shadow: 0 1px 2px rgba(22, 24, 29, 0.04); }
+.tk-me { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--ink); color: var(--paper); display: grid; place-items: center; font-style: normal; font-size: 14px; font-weight: 700; margin-top: 3px; }
+.tk-said { background: #E8E1D1; color: #4A4436; }
+.tk-line .more q { display: block; quotes: '“' '”'; background: #EEE8DB; color: #4A4436; border-radius: 10px 10px 4px 10px; padding: 5px 10px; margin: 2px 0 6px auto; width: fit-content; max-width: 92%; }
+.tk-line .more .dz { display: block; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 4px 10px 10px 10px; padding: 5px 10px; width: fit-content; max-width: 92%; }
+.tk-line b.q { color: #5C5545; }
+
+/* The bars follow her voice when the microphone can measure it; otherwise they keep their gentle wave. */
+.tk-bars.metered i { animation: none; transform: scaleY(0.14); transition: transform 90ms linear; }
+@media (prefers-reduced-motion: reduce) { .tk-bars.metered i { transition: none; } }

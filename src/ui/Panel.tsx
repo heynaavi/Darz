@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { canListen, canSpeak, type ListenReport } from '../lib/speech';
+import { canListen, canSpeak, type ListenReport, type SpeakReport } from '../lib/speech';
 import { store } from '../lib/store';
 import { PhoneTest } from './PhoneTest';
 import { resetServer } from '../lib/phone';
@@ -51,7 +51,14 @@ export function Panel({ feed, start, force }: { feed(text: string): void; start(
     window.addEventListener('darz:listen', on);
     return () => window.removeEventListener('darz:listen', on);
   }, []);
+  const [spoke, setSpoke] = useState<SpeakReport | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => setSpoke((e as CustomEvent<SpeakReport>).detail);
+    window.addEventListener('darz:speak', on);
+    return () => window.removeEventListener('darz:speak', on);
+  }, []);
   const why = last ? explain(last) : null;
+  const WHY: Record<string, string> = { 'server-off': 'the Darz server has no natural voice', language: 'the natural voice has no Marathi', chosen: 'a phone voice is picked in Settings', 'fetch-failed': 'the natural voice did not arrive in time', 'play-blocked': 'the browser blocked playback until a tap', 'play-error': 'the voice clip would not play' };
   return (
     <aside className={'panel' + (force ? ' force' : '')} lang="en">
       <h2>Darz · evaluator panel</h2>
@@ -82,6 +89,7 @@ export function Panel({ feed, start, force }: { feed(text: string): void; start(
       <div className="st"><i style={{ background: canListen() && secure ? '#2E8B57' : '#C0392B' }} />Speech recognition: {canListen() ? (secure ? 'available (tap the big button and speak Hindi)' : 'needs https or localhost') : 'not available. Use Chrome or Edge.'}</div>
       {why && <div className="st" role="status"><i style={{ background: why.ok ? '#2E8B57' : '#D99A00' }} /><span>{why.text}</span></div>}
       <div className="st"><i style={{ background: canSpeak() ? '#2E8B57' : '#C0392B' }} />Spoken read-back: {canSpeak() ? 'available' : 'not available'}</div>
+      {spoke && <div className="st" role="status"><i style={{ background: spoke.how === 'natural' ? '#2E8B57' : spoke.how === 'phone' ? '#D99A00' : '#C0392B' }} /><span>Last line: {spoke.how === 'natural' ? `natural voice (Amazon Polly), started after ${(spoke.ms / 1000).toFixed(1)} s` : spoke.how === 'phone' ? `the phone's own voice, because ${WHY[spoke.why || ''] || spoke.why}` : `nothing could be heard (${WHY[spoke.why || ''] || spoke.why}, and the phone's own voice stayed silent)`}</span></div>}
       <p style={{ marginTop: 10 }}><small>The app itself uses no API keys. Understanding is rule-based and runs in the browser; growth zones come from the WHO 2006 tables bundled with the app. Chrome's speech recognition needs internet.</small></p>
       <p><button onClick={async () => { await resetServer(); store.reset(); feed('__home__'); }} style={{ textDecoration: 'underline', fontSize: 13 }}>Reset today's records</button></p>
     </aside>

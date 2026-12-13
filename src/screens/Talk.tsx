@@ -11,7 +11,7 @@ import { store, useStore, today, todays, todayHi, type Item, type Rec } from '..
 import { dayOf } from '../lib/progress';
 import { T, type Lang } from '../lib/lang';
 import { ZONES } from '../lib/zones';
-import { listen, speak, beep, buzz, pause, canListen, newToken, live, cancelVoice, hush, prefetchVoice, setSpeechLang, takeGuesses, type ListenHandle } from '../lib/speech';
+import { listen, speak, beep, buzz, pause, canListen, newToken, live, cancelVoice, hush, prefetchVoice, setSpeechLang, takeGuesses, type ListenHandle, type SpeakReport } from '../lib/speech';
 import { secondRead, askAgent } from '../lib/phone';
 import { handle, startFor, choose, snapshot, type IO, type Out, type TalkState } from '../lib/talk';
 import { ChildFace, Icon, WorkerFace } from '../ui/bits';
@@ -19,7 +19,7 @@ import { t, nm, firstNm, ageL, aboutL, dateL } from '../lib/tx';
 import type { Field, Sink, View } from '../types';
 
 type Phase = 'idle' | 'listening' | 'thinking' | 'speaking';
-type Problem = 'retry' | 'denied' | 'nomic' | 'offline' | 'service' | 'hardware';
+type Problem = 'retry' | 'denied' | 'nomic' | 'offline' | 'service' | 'hardware' | 'mute';
 
 const HELP: Record<Problem, string> = {
   retry: 'आवाज़ साफ़ नहीं आई। माइक छूकर फिर बोलिए।',
@@ -28,6 +28,7 @@ const HELP: Record<Problem, string> = {
   denied: 'माइक की इजाज़त नहीं मिली। ब्राउज़र में माइक चालू कीजिए, या लिखकर बताइए।',
   nomic: 'इस ब्राउज़र में सुनना नहीं चलता। Chrome में खोलिए, या लिखकर बताइए।',
   offline: 'नेटवर्क नहीं है, इसलिए अभी सुन नहीं सकती। लिखकर बताइए।',
+  mute: 'मेरी आवाज़ नहीं निकल पाई। फ़ोन की आवाज़ बढ़ाइए।',
 };
 
 // What she can say, in the language the screen is in. A tap says it for her.
@@ -65,6 +66,9 @@ function delta(f: Field, now: number, last: number | undefined): string {
   return a < 1 ? `${arrow} ${Math.round(a * 1000)} ${t('ग्राम')}` : `${arrow} ${fmt(a)} ${t('किलो')}`;
 }
 
+/** The bars on the microphone while she speaks: their resting shape, tallest in the middle. */
+const SHAPE = [0.35, 0.6, 0.85, 1, 0.75, 0.95, 0.65, 0.8, 0.5, 0.3];
+
 export function Talk({ memo, feed, setSink, onProfile, onSummary }: {
   /** Where the conversation stood, kept by the app while another screen is open. */
   memo: { current: TalkState }; feed?: string; setSink(s: Sink | null): void; onProfile(): void; onSummary(): void;
@@ -90,8 +94,25 @@ export function Talk({ memo, feed, setSink, onProfile, onSummary }: {
   const queue = useRef<Promise<void>>(Promise.resolve());
   const scroller = useRef<HTMLDivElement>(null);
   const fed = useRef(false);
+  const bars = useRef<HTMLSpanElement>(null);
+  const smooth = useRef(0);
+  /** Her loudness, 0 to 1, twenty times a second: the bars rise and fall with her voice. Drawn straight onto the bars, not through React. */
+  const level = (v: number) => {
+    const el = bars.current;
+    if (!el) return;
+    const s0 = smooth.current;
+    const sm = (smooth.current = v > s0 ? s0 * 0.35 + v * 0.65 : s0 * 0.8 + v * 0.2);
+    el.classList.add('metered');
+    const now = Date.now() / 140;
+    SHAPE.forEach((h, n) => {
+      const bar = el.children[n] as HTMLElement | undefined;
+      if (bar) bar.style.transform = `scaleY(${(0.14 + 0.86 * Math.min(1, sm * h * (0.8 + 0.2 * Math.sin(now + n * 1.7))) ).toFixed(3)})`;
+    });
+  };
 
   const thread = s.thread || [];
+  /** The child just saved is in the red zone and no referral is noted yet: Darz is waiting for "refer kar diya" or "kal". */
+  const referWait = (() => { const r = todays(s).find((x) => x.childId === st.last); return !!r && r.zone === 'red' && !r.referral; })();
   const day = dayOf(s);
   const recs = todays(s);
   const total = ROSTER.length;
@@ -157,7 +178,10 @@ export function Talk({ memo, feed, setSink, onProfile, onSummary }: {
     const child = open && 'draft' in open && open.draft.childId ? kid(open.draft.childId) : undefined;
     const hint: Field | undefined = open?.name === 'check' ? open.field : open?.name === 'listen' && (open.purpose === 'weight' || open.purpose === 'height') ? open.purpose : undefined;
     // After an answer the microphone waits a short while for the next child; a question waits longer.
-    const h = listen(setHeard, setLoud, quiet && !open ? 9000 : 20000, (g) => chooseBest(g, { roster: ROSTER, child, hint }), () => setPhase('thinking'));
+    // A yes or no, a girl or a boy, "kal": a short answer is expected, so a shorter pause ends it.
+    const short = open?.name === 'check' || open?.name === 'newchild' || open?.name === 'confirm' || (!open && referWaiting());
+    smooth.current = 0;
+    const h = listen(setHeard, setLoud, quiet && !open ? 9000 : 20000, (g) => chooseBest(g, { roster: ROSTER, child, hint }), () => setPhase('thinking'), short ? 850 : 1300, level);
     handleRef.current = h;
     const r = await h.done;
     if (!live(tk)) return;
@@ -170,6 +194,8 @@ export function Talk({ memo, feed, setSink, onProfile, onSummary }: {
     else if (r.error === 'network') setProblem(navigator.onLine ? 'service' : 'offline');
     else if (!quiet) setProblem('retry');
   };
+
+  const referWaiting = () => { const r = todays(store.get()).find((x) => x.childId === stRef.current.last); return !!r && r.zone === 'red' && !r.referral; };
 
   const onMic = () => {
     if (phase === 'listening') { handleRef.current?.stop(); return; }
@@ -195,6 +221,13 @@ export function Talk({ memo, feed, setSink, onProfile, onSummary }: {
     if (feed && !fed.current) { fed.current = true; send(feed); }
     return () => { setSink(null); cancelVoice(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // A line nobody could hear (no natural voice, and the phone's own voice stayed silent): say so on screen.
+  useEffect(() => {
+    const on = (e: Event) => { const r = (e as CustomEvent<SpeakReport>).detail; if (r.how === 'none') setProblem('mute'); else setProblem((p) => (p === 'mute' ? null : p)); };
+    window.addEventListener('darz:speak', on);
+    return () => window.removeEventListener('darz:speak', on);
   }, []);
 
   // A record made on a phone call arrives from the server: it joins the thread like any other.
@@ -246,6 +279,7 @@ export function Talk({ memo, feed, setSink, onProfile, onSummary }: {
     : phase === 'thinking' ? t('समझ रही हूँ…')
     : phase === 'speaking' ? caption || t('बता रही हूँ…')
     : st.open ? t('जवाब बोलिए, या ऊपर छुएँ')
+    : referWait ? t('बोलिए: “रेफ़र कर दिया” या “कल”')
     : quietDay ? t('छूकर बोलिए') : t('छूकर अगला बच्चा बोलिए');
 
   return (
@@ -271,7 +305,7 @@ export function Talk({ memo, feed, setSink, onProfile, onSummary }: {
 
           {now?.said && <div key={now.id} className="tk-said">“{now.said}”</div>}
           {now?.out.map((i) => <Card key={i.id} i={i} rec={i.k === 'record' ? s.records.find((r) => r.childId === i.childId && r.date === i.date) : undefined} lang={lang} onRefer={refer} onSummary={onSummary} />)}
-          {now?.darz && phase !== 'thinking' && <div key={now.id + 'd'} className="tk-voice"><Icon name="speaker" size={17} weight={2} />{now.darz}</div>}
+          {now?.darz && phase !== 'thinking' && <div key={now.id + 'd'} className="tk-voice"><i className="tk-me" aria-hidden>द</i><span>{now.darz}</span></div>}
 
           {quietDay && !st.open && phase === 'idle' && (
             <div className="tk-hello">
@@ -321,7 +355,7 @@ export function Talk({ memo, feed, setSink, onProfile, onSummary }: {
         <div className="tk-ctl">
           <button className="tk-side press" onClick={() => setSheet(true)} aria-label={t('बच्चों की सूची')}><Icon name="list" size={22} weight={2} /></button>
           <button className={`tk-mic ${phase}${loud ? ' loud' : ''}`} onClick={onMic} aria-label={phase === 'listening' ? t('बोलना पूरा') : t('छूकर बोलिए')}>
-            {phase === 'listening' ? <span className="tk-bars">{[0.35, 0.65, 1, 0.55, 0.9, 0.7, 0.4, 0.8, 0.5, 0.3].map((h, n) => <i key={n} style={{ height: `${h * 44}px`, animationDelay: `${n * 0.09}s` }} />)}</span>
+            {phase === 'listening' ? <span className="tk-bars" ref={bars}>{SHAPE.map((h, n) => <i key={n} style={{ height: `${Math.round(18 + h * 26)}px`, animationDelay: `${n * 0.09}s` }} />)}</span>
               : phase === 'thinking' ? <span className="tk-wait"><b /><b /><b /></span>
               : <Icon name="mic" size={32} color="#fff" weight={2} />}
           </button>
@@ -374,7 +408,7 @@ function Log({ turns, records, lang, openId, onToggle }: { turns: Turn[]; record
         <button key={turn.id} className={'tk-line press' + (open ? ' open' : '')} onClick={() => onToggle(turn.id)} aria-expanded={open}>
           <span className="ico"><Icon name="speaker" size={15} weight={2} /></span>
           <b className="q">{turn.said ? `“${turn.said}”` : turn.darz}</b>
-          {open && <span className="more">{turn.darz}</span>}
+          {open && <span className="more">{turn.darz && <span className="dz">{turn.darz}</span>}</span>}
         </button>,
       );
       continue;
@@ -384,7 +418,7 @@ function Log({ turns, records, lang, openId, onToggle }: { turns: Turn[]; record
         {l!.dot ? <i className="dot" style={{ background: l!.dot }} /> : <i className="dot none" />}
         <b>{l!.title}</b>
         {l!.right.split(' · ').map((x) => <span key={x}>{x}</span>)}
-        {open && n === lines.length - 1 && (turn.said || turn.darz) && <span className="more">{turn.said ? `“${turn.said}”` : ''}{turn.said && turn.darz ? ' ' : ''}{turn.darz}</span>}
+        {open && n === lines.length - 1 && (turn.said || turn.darz) && <span className="more">{turn.said && <q>{turn.said}</q>}{turn.darz && <span className="dz">{turn.darz}</span>}</span>}
       </button>,
     ));
   }

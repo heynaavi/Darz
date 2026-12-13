@@ -7,6 +7,8 @@ import { showAge, fmt } from './numbers';
 
 const D: Record<string, [mr: string, en: string]> = {
   // The conversation screen.
+  'बोलिए: “रेफ़र कर दिया” या “कल”': ['बोला: “रेफर केलं” किंवा “उद्या”', 'Say: “referred” or “tomorrow”'],
+  'मेरी आवाज़ नहीं निकल पाई। फ़ोन की आवाज़ बढ़ाइए।': ['माझा आवाज ऐकू आला नाही. फोनचा आवाज वाढवा.', 'My voice did not play. Turn up the phone volume.'],
   'कल रेफ़र': ['उद्या रेफर', 'Refer tomorrow'],
   'कितने बाकी': ['किती बाकी', 'How many left'],
   'आप जिस भाषा में बोलेंगी, दर्ज उसी में जवाब देगी। यहाँ बदलना ज़रूरी नहीं।': ['तुम्ही ज्या भाषेत बोलाल, त्याच भाषेत दर्ज उत्तर देईल. इथे बदलायची गरज नाही.', 'Darz answers in whatever language you speak. You do not need to change this.'],

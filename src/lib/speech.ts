@@ -57,8 +57,8 @@ export const takeGuesses = (): string[] => { const g = lastGuesses; lastGuesses 
  * Listen once. `onWait` is called when she has finished and the words are being worked out
  * (only with Deepgram, where that takes about a second).
  */
-export function listen(onInterim: (t: string) => void, onSound?: (on: boolean) => void, maxMs = 20000, choose?: Chooser, onWait?: () => void, quietMs = 1300): ListenHandle {
-  if (cloudEars()) return listenCloud(onInterim, onSound, maxMs, onWait, quietMs);
+export function listen(onInterim: (t: string) => void, onSound?: (on: boolean) => void, maxMs = 20000, choose?: Chooser, onWait?: () => void, quietMs = 1300, onLevel?: (v: number) => void): ListenHandle {
+  if (cloudEars()) return listenCloud(onInterim, onSound, maxMs, onWait, quietMs, onLevel);
   const Ctor = SR();
   if (!Ctor) return { done: Promise.resolve({ text: '', error: 'other', code: 'unsupported' }), stop() {} };
   let rec: any = null;
@@ -161,7 +161,7 @@ const RECORD_TYPES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audi
  * Record one reply and have Deepgram hear it. The recording ends on its own when she stops
  * talking (quietMs of quiet after speech, 1.3 s by default), when nothing is said for 7 s, or at maxMs.
  */
-function listenCloud(onInterim: (t: string) => void, onSound?: (on: boolean) => void, maxMs = 20000, onWait?: () => void, quietMs = 1300): ListenHandle {
+function listenCloud(onInterim: (t: string) => void, onSound?: (on: boolean) => void, maxMs = 20000, onWait?: () => void, quietMs = 1300, onLevel?: (v: number) => void): ListenHandle {
   const began = Date.now();
   let end: (upload: boolean) => void = () => undefined;
   let quit = false;
@@ -177,6 +177,7 @@ function listenCloud(onInterim: (t: string) => void, onSound?: (on: boolean) => 
     const cleanup = () => {
       window.clearInterval(tick);
       window.clearTimeout(cap);
+      onLevel?.(0);
       try { src?.disconnect(); } catch { /* gone */ }
       stream?.getTracks().forEach((t) => t.stop());
       onSound?.(false);
@@ -255,6 +256,8 @@ function listenCloud(onInterim: (t: string) => void, onSound?: (on: boolean) => 
         for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
         const rms = Math.sqrt(sum / buf.length);
         if (now - t0 < 250) return; // the start tone's tail
+        // How loud she is, 0 to 1, above the room's own noise: drives the bars on the microphone.
+        onLevel?.(Math.min(1, Math.pow(Math.max(0, rms - noise * 1.5) / 0.09, 0.6)));
         const talking = rms > Math.max(0.02, noise * 3);
         if (talking) {
           voiced++;
@@ -361,7 +364,7 @@ function clip(text: string): Promise<string | null> {
   let p = clips.get(key);
   if (!p) {
     const ctl = new AbortController();
-    const t = window.setTimeout(() => ctl.abort(), 2500);
+    const t = window.setTimeout(() => ctl.abort(), 7000);
     p = fetch('/api/speak', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, lang: speechLang, slow }), signal: ctl.signal })
       .then(async (r) => {
         window.clearTimeout(t);
@@ -380,44 +383,71 @@ export function prefetchVoice(lines: string[]) {
   if (!useCloud()) return;
   for (const l of lines) if (l) clip(speechLang === 'en' ? l : forVoice(l));
 }
-function play(url: string): Promise<boolean> {
+/** Plays a fetched line: 'ok' when it played to the end, 'stopped' when we cut it, otherwise why it would not play. */
+function play(url: string): Promise<string> {
   player ??= new Audio();
   const a = player;
   return new Promise((resolve) => {
     let done = false;
-    const end = (ok: boolean) => { if (done) return; done = true; a.onended = a.onerror = null; stopPlaying = null; resolve(ok); };
-    stopPlaying = () => end(true);
-    a.onended = () => end(true);
-    a.onerror = () => end(false);
+    const end = (r: string) => { if (done) return; done = true; a.onended = a.onerror = null; stopPlaying = null; resolve(r); };
+    stopPlaying = () => end('stopped');
+    a.onended = () => end('ok');
+    a.onerror = () => end('error');
     a.src = url;
-    a.play().catch(() => end(false));
+    a.play().catch((e) => end((e as Error)?.name === 'NotAllowedError' ? 'blocked' : 'error'));
   });
 }
-// Phones only let a page play sound after a tap. The first tap anywhere unlocks the player.
-if (typeof window !== 'undefined') {
-  const unlock = () => {
+// Phones only let a page play sound after a tap, and an iPhone keeps its own voice silent unless it first spoke
+// inside a tap. Every tap (while nothing is playing) keeps all three unlocked: the player, the tones, the phone's voice.
+let warmed = false;
+export function unlockSound() {
+  try {
+    audio();
     player ??= new Audio();
-    player.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
-    player.play().catch(() => undefined);
-  };
-  window.addEventListener('pointerdown', unlock, { once: true, capture: true });
+    if (player.paused) {
+      player.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
+      player.play().catch(() => undefined);
+    }
+    if (!warmed && canSpeak()) {
+      warmed = true;
+      const u = new SpeechSynthesisUtterance(' ');
+      u.volume = 0;
+      window.speechSynthesis.speak(u);
+    }
+  } catch { /* sound is set up on the next tap */ }
 }
+if (typeof window !== 'undefined') window.addEventListener('pointerdown', unlockSound, { capture: true });
+
+/** Which voice said the last line, and why not the natural one, for the evaluator panel and the screen. */
+export interface SpeakReport { how: 'natural' | 'phone' | 'none'; why?: string; ms: number }
+const told = (r: SpeakReport) => { try { window.dispatchEvent(new CustomEvent('darz:speak', { detail: r })); } catch { /* no window */ } };
 
 /** Says one line and resolves when it has finished (or when it clearly never will). */
 export async function speak(text: string): Promise<void> {
   if (!text) return;
+  const t0 = Date.now();
+  let why = cloud ? (CLOUD_LANGS.includes(speechLang) ? 'chosen' : 'language') : 'server-off';
   if (useCloud()) {
     const at = token;
     const url = await clip(speechLang === 'en' ? text : forVoice(text));
     if (at !== token) return;
-    if (url && (await play(url))) return;
+    if (url) {
+      const waited = Date.now() - t0;
+      const r = await play(url);
+      if (r === 'ok') { told({ how: 'natural', ms: waited }); return; }
+      if (r === 'stopped') return;
+      why = 'play-' + r;
+    } else why = 'fetch-failed';
   }
-  return speakOnDevice(text);
+  const before = Date.now() - t0;
+  const ok = await speakOnDevice(text);
+  if (ok !== 'stopped') told({ how: ok === 'ok' ? 'phone' : 'none', why, ms: before });
 }
 
-/** The phone's own voice. */
-function speakOnDevice(text: string): Promise<void> {
-  if (!canSpeak() || !text) return Promise.resolve();
+/** The phone's own voice: 'ok' once it was heard to start, 'silent' when it never started, 'stopped' when cut off. */
+function speakOnDevice(text: string): Promise<'ok' | 'silent' | 'stopped'> {
+  if (!canSpeak() || !text) return Promise.resolve('silent');
+  const at = token;
   return new Promise((resolve) => {
     const u = new SpeechSynthesisUtterance(speechLang === 'en' ? text : forVoice(text));
     u.lang = localeOf(speechLang);
@@ -427,9 +457,11 @@ function speakOnDevice(text: string): Promise<void> {
     // A touch under normal speed by default; "slow" is for a noisy room, not a crawl.
     u.rate = slow ? 0.88 : 1;
     let finished = false;
-    const end = () => { if (!finished) { finished = true; window.clearTimeout(guard); resolve(); } };
+    let started = false;
+    const end = () => { if (!finished) { finished = true; window.clearTimeout(guard); resolve(at !== token ? 'stopped' : started ? 'ok' : 'silent'); } };
     // Some browsers never fire "end"; do not let a missing event freeze the flow.
     const guard = window.setTimeout(end, 2500 + text.length * 140);
+    u.onstart = () => { started = true; };
     u.onend = end;
     u.onerror = end;
     try { window.speechSynthesis.speak(u); } catch { end(); }
