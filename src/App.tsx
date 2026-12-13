@@ -19,7 +19,10 @@ export default function App() {
   // What the conversation was in the middle of, kept while she looks at another screen.
   const talk = useRef<TalkState>(freshState());
   const s = useStore();
-  const force = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('demo');
+  const q = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
+  const force = q.has('demo');
+  // The evaluator panel is for people looking under the hood, not for her: only with ?eval (or ?demo) in the address.
+  const evaluator = force || q.has('eval');
 
   useEffect(() => { setSlow(s.slow); }, [s.slow]);
   // Set while rendering, not in an effect: a screen may speak in its own first effect.
@@ -61,7 +64,7 @@ export default function App() {
   return (
     <div className="stage">
       <main className="phone" key={n}>{screen}</main>
-      <Panel feed={feed} start={start} force={force} />
+      {evaluator && <Panel feed={feed} start={start} force={force} />}
     </div>
   );
 }
