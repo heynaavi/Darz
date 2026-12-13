@@ -15,6 +15,8 @@ export interface Draft {
   tries: { name: number; weight: number; height: number; check: number };
   /** The last sentence she said for this visit, shown back to her so she can see why Darz understood what it did. */
   heard?: string;
+  /** A number heard that this child cannot have ("160 kilo"): not taken, and asked for again. */
+  dropped?: { field: Field; value: number };
 }
 
 export const emptyDraft = (childId?: string): Draft => ({

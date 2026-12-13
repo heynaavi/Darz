@@ -141,6 +141,8 @@ export interface Lines {
   absent(name: string, sex: 'F' | 'M'): string;
   giveUpField: string;
   ask: Record<'name' | Field, [string, string]>;
+  /** A number heard that this child cannot have: said back plainly, then asked for again. */
+  dropped(f: Field, heard: string): string;
   whichSame(count: number, first: string, sex: 'F' | 'M', tags: string[]): string;
   whichOther(names: string[]): string;
   check(f: Field, last: string, now: string): string;
@@ -188,6 +190,7 @@ const HI: Lines = {
   okChild: (n) => `ठीक है, ${n}।`,
   absent: (n, sex) => `${n} आज ${sex === 'F' ? 'नहीं आई' : 'नहीं आया'}। रिकॉर्ड नहीं बनाया।`,
   giveUpField: 'यह रिकॉर्ड अधूरा रहा, इसलिए सेव नहीं किया। बाद में फिर कोशिश कीजिए।',
+  dropped: (f, h) => `${h} सुना, पर यह ${f === 'weight' ? 'वज़न' : 'लंबाई'} हो नहीं सकती। शायद ग़लत सुना। ${f === 'weight' ? 'वज़न' : 'लंबाई'} फिर से बोलिए।`,
   ask: {
     name: ['बच्चे का नाम बोलिए।', 'यह नाम सूची में नहीं मिला। बच्चे का नाम दोबारा बोलिए।'],
     weight: ['वज़न बोलिए।', 'साफ़ नहीं सुना। सिर्फ़ वज़न दोबारा बोलिए।'],
@@ -250,6 +253,7 @@ const MR: Lines = {
   okChild: (n) => `ठीक आहे, ${n}.`,
   absent: (n, sex) => `${n} आज ${sex === 'F' ? 'आली नाही' : 'आला नाही'}. नोंद केली नाही.`,
   giveUpField: 'ही नोंद अर्धवट राहिली, म्हणून सेव्ह केली नाही. नंतर पुन्हा प्रयत्न करा.',
+  dropped: (f, h) => `${h} ऐकलं, पण ${f === 'weight' ? 'इतकं वजन' : 'इतकी उंची'} असू शकत नाही. कदाचित चुकीचं ऐकलं. ${f === 'weight' ? 'वजन' : 'उंची'} पुन्हा सांगा.`,
   ask: {
     name: ['बाळाचं नाव सांगा.', 'हे नाव यादीत सापडलं नाही. बाळाचं नाव पुन्हा सांगा.'],
     weight: ['वजन सांगा.', 'नीट ऐकू आलं नाही. फक्त वजन पुन्हा सांगा.'],
@@ -314,6 +318,7 @@ const EN: Lines = {
   okChild: (n) => `All right, ${n}.`,
   absent: (n) => `${n} did not come today. No record made.`,
   giveUpField: 'This record was left incomplete, so it was not saved. Please try again later.',
+  dropped: (f, h) => `I heard ${h}, but that cannot be the ${f}. I may have misheard. Please say the ${f} again.`,
   ask: {
     name: ["Say the child's name.", "That name is not on the list. Say the child's name again."],
     weight: ['Say the weight.', "I didn't hear that clearly. Say only the weight again."],

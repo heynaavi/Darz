@@ -266,7 +266,9 @@ describe('languages', () => {
     expect(s.recs).toHaveLength(0);
     expect(c.onSpeech('हो').say).toBe('सेव्ह झालं. सोनू ची वाढ ठीक आहे. पुढचं बाळ, की झालं?');
     expect(s.recs).toHaveLength(1);
-    expect(c.onSpeech('रवी दोन किलो उंची चौऱ्याण्णव').say).toContain('मागच्या महिन्यात वजन बारा किलो सहाशे ग्रॅम होतं');
+    // Two kilos cannot be Ravi's (12.6 last month): said back, and asked for again.
+    expect(c.onSpeech('रवी दोन किलो उंची चौऱ्याण्णव').say).toContain('असू शकत नाही');
+    expect(c.onSpeech('रवी पंधरा किलो उंची चौऱ्याण्णव').say).toContain('मागच्या महिन्यात वजन बारा किलो सहाशे ग्रॅम होतं');
   });
 
   it('a call in English', () => {

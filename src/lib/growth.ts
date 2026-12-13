@@ -41,6 +41,20 @@ export function assess(sex: 'F' | 'M', ageMonths: number, kg: number, cm: number
 
 export type Check = { ok: true } | { ok: false; reason: 'range' | 'jump'; last?: number };
 
+/**
+ * Whether a number could be this child's at all, as opposed to unusual. A misheard number ("160 kilo",
+ * "1 cm", "909") is never shown or offered for keeping: it is dropped, read again, and asked for again.
+ * Unusual but possible numbers still go to the last-month check.
+ */
+export function possible(child: Child | undefined, field: 'weight' | 'height', v: number): boolean {
+  if (field === 'weight') {
+    if (!(v >= 1.5 && v <= 30)) return false;
+    return !child || (v >= child.last.weight * 0.6 && v <= child.last.weight * 1.6);
+  }
+  if (!(v >= 40 && v <= 130)) return false;
+  return !child || (v >= child.last.height - 15 && v <= child.last.height + 20);
+}
+
 export function checkValue(child: Child, field: 'weight' | 'height', v: number): Check {
   if (field === 'weight') {
     if (v < 2 || v > 25) return { ok: false, reason: 'range', last: child.last.weight };

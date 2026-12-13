@@ -7,6 +7,12 @@ import { T, ageTagIn, firstIn, nameIn, noteIn, sayAgeIn, sayHeightIn, sayWeightI
 
 export const ASK = T.hi.ask;
 export const askLine = (purpose: 'name' | Field, again: boolean, l: Lang = 'hi') => T[l].ask[purpose][again ? 1 : 0];
+/** The ask for a number, or, when the last number heard could not be this child's, why it is asked again. */
+export const askFor = (purpose: 'name' | Field, again: boolean, l: Lang, d?: Draft) => {
+  const x = d?.dropped;
+  if (x && purpose !== 'name' && x.field === purpose) return T[l].dropped(x.field, x.field === 'weight' ? sayWeightIn(l, x.value) : sayHeightIn(l, x.value));
+  return askLine(purpose, again, l);
+};
 
 const sayValue = (l: Lang, f: Field, v: number) => (f === 'weight' ? sayWeightIn(l, v) : sayHeightIn(l, v));
 export const firstName = (c: Child, l: Lang = 'hi') => firstIn(l, c);

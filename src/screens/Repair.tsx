@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { childById } from '../data/roster';
+import { checkValue } from '../lib/growth';
 import { HI_NUM, fmt, sayHeight, sayWeight, showAge } from '../lib/numbers';
 import { listen, speak, beep, canListen, newToken, live, cancelVoice, hush } from '../lib/speech';
 import { ChildFace, Icon, Orb, useScreenIn } from '../ui/bits';
@@ -108,7 +109,10 @@ export function CheckValue({ draft, field, onText, onSkip, setSink }: {
   const unit = isW ? t('किलो') : t('सेमी');
   const lang = useLang();
   const { mode, loud, heard, again } = useAsk(checkLine(draft, field, lang), onText, setSink);
-  const other = isW ? draft.height : draft.weight;
+  const otherField: Field = isW ? 'height' : 'weight';
+  const otherRaw = draft[otherField];
+  // The other number is called fine only when it is: the same check, or she has already kept it.
+  const other = otherRaw !== undefined && (checkValue(child, otherField, otherRaw).ok || draft.accepted[otherField] === otherRaw) ? otherRaw : undefined;
 
   return (
     <div className="screen" ref={ref}>
@@ -141,8 +145,8 @@ export function CheckValue({ draft, field, onText, onSkip, setSink }: {
       </div>
       <div className="dock" data-in>
         <button className="halo press" onClick={again} aria-label={onlyL(word)}><Orb mode={mode === 'listening' ? 'listening' : mode === 'speaking' ? 'busy' : 'idle'} loud={loud} /></button>
-        <span style={{ marginTop: 12, fontSize: 22, fontWeight: 800, lineHeight: 1.25, textAlign: 'center' }}>{heard ? `“${heard}”` : onlyL(word)}</span>
-        <button className="chip press" style={{ marginTop: 14, minHeight: 52, padding: '0 22px', fontSize: 18, fontWeight: 800 }} onClick={() => onText('haan')}>{t('हाँ, यही लिखो')} · {fmt(heardValue)} {unit}</button>
+        <span style={{ marginTop: 12, fontSize: 20, fontWeight: 800, lineHeight: 1.3, textAlign: 'center', minHeight: 52 }}>{heard ? `“${heard}”` : onlyL(word)}</span>
+        <button className="btn ink press" style={{ marginTop: 10, width: '100%', minHeight: 56, fontSize: 18, fontWeight: 800 }} onClick={() => onText('haan')}>{t('हाँ, यही लिखो')} · {fmt(heardValue)} {unit}</button>
         <button className="muted press" style={{ minHeight: 44, fontSize: 16, fontWeight: 600 }} onClick={onSkip}>{t('अभी छोड़ दें, बाद में भरेंगे')}</button>
       </div>
     </div>

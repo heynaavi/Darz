@@ -232,13 +232,14 @@ const server = createServer(async (req, res) => {
     // The app's own second read: the same question the phone line asks, for a sentence typed or spoken in the browser.
     if (path === '/api/read' && req.method === 'POST') {
       if (!reader.on || !allowRead()) return send(res, 200, JSON.stringify({ text: null }));
-      let body: { text?: string; view?: View; last?: string };
+      let body: { text?: string; view?: View; last?: string; guesses?: unknown; notes?: unknown };
       try { body = JSON.parse(await readBody(req)); } catch { return send(res, 400, JSON.stringify({ error: 'bad json' })); }
       const text = String(body.text || '').slice(0, 300);
       const view = body.view;
       if (!text.trim() || !view || typeof view.name !== 'string') return send(res, 400, JSON.stringify({ error: 'text and view are needed' }));
       if (understood(view, text)) return send(res, 200, JSON.stringify({ text: null }));
-      const reading = await reader.read(contextFor(view, text, String(body.last || '').slice(0, 300)));
+      const list = (x: unknown, n: number) => (Array.isArray(x) ? x.filter((s): s is string => typeof s === 'string').map((s) => s.slice(0, 200)).slice(0, n) : []);
+      const reading = await reader.read(contextFor(view, text, String(body.last || '').slice(0, 300), undefined, list(body.guesses, 4), list(body.notes, 6)));
       return send(res, 200, JSON.stringify({ text: reading ? canonical(reading, view, undefined, text) : null }));
     }
     // "Reset today's records" in the evaluator panel: clears today's records here too, so a demo starts clean.

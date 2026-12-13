@@ -126,8 +126,13 @@ describe('a call with the second reader', () => {
   it("a number the reader gets wrong is still stopped by last month's check", () => {
     const c = new Call(memStore());
     c.greeting();
+    // 19 kg cannot be Sonu's: it is never taken, and she is asked again with the reason.
     const r = hear(c, 'Sonu cha vajan ekonis kilo, unchi ainshi', reading({ child: 'c07', weight_kg: 19, height_cm: 80 }));
-    expect(r.say).toContain('पिछले महीने वज़न');
+    expect(r.say).toContain('हो नहीं सकती');
+    // 11 kg could be, but is far from last month: the check.
+    const c2 = new Call(memStore());
+    c2.greeting();
+    expect(hear(c2, 'Sonu cha vajan akra kilo, unchi ainshi', reading({ child: 'c07', weight_kg: 11, height_cm: 80 })).say).toContain('पिछले महीने वज़न');
   });
 
   it('with no answer from the reader, the call carries on as before', () => {

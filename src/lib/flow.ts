@@ -3,7 +3,7 @@
 import { ROSTER, childById, type Child } from '../data/roster';
 import { parseUtterance, type Parsed } from './parse';
 import { matchChild, pickCandidate } from './match';
-import { assess, checkValue } from './growth';
+import { assess, checkValue, possible } from './growth';
 import { emptyDraft, type Draft, type Field, type View } from '../types';
 import type { Rec } from './store';
 
@@ -39,6 +39,17 @@ export function nextView(d: Draft): View {
 export const ageOf = (p: Parsed) => ({ months: p.ageYearsOnly === undefined ? p.ageMonths : undefined, yearsOnly: p.ageYearsOnly });
 
 const home = (): View => ({ name: 'home' });
+
+/** Puts a heard number into the visit if this child could have it; otherwise notes it as dropped. */
+function take(d: Draft, f: Field, v: number | undefined): boolean {
+  if (v === undefined) return false;
+  const child = d.childId ? childById(d.childId) : undefined;
+  // Of two impossible numbers in one sentence, the first is the one said back (weight is asked for first).
+  if (!possible(child, f, v)) { if (!d.dropped) d.dropped = { field: f, value: v }; return false; }
+  d[f] = v;
+  if (d.dropped?.field === f) d.dropped = undefined;
+  return true;
+}
 const copy = (d: Draft): Draft => ({ ...d, tries: { ...d.tries }, accepted: { ...d.accepted }, low: [...d.low], notes: [...d.notes] });
 
 /** A whole visit, or the child's name on its own. */
@@ -60,8 +71,9 @@ export function onVisit(text: string, draft: Draft, roster: Child[] = ROSTER): V
     else if (m.candidates.length > 1) d.candidates = m.candidates.map((c) => c.id);
     else d.tries.name++;
   }
-  if (p.weight !== undefined) d.weight = p.weight;
-  if (p.height !== undefined) d.height = p.height;
+  d.dropped = undefined;
+  take(d, 'weight', p.weight);
+  take(d, 'height', p.height);
   return nextView(d);
 }
 
@@ -82,9 +94,10 @@ export function onField(field: Field, text: string, draft: Draft): View {
   d.low = draft.low.filter((f) => f !== field);
   d.heard = text.trim();
   const other: Field = field === 'weight' ? 'height' : 'weight';
-  if (p[field] !== undefined) { d[field] = p[field]; delete d.accepted[field]; }
+  d.dropped = undefined;
+  if (take(d, field, p[field])) delete d.accepted[field];
   else if (draft[field] === undefined) d.tries[field]++;
-  if (p[other] !== undefined && p[field] !== undefined) d[other] = p[other];
+  if (p[other] !== undefined && d[field] !== undefined && p[field] !== undefined) take(d, other, p[other]);
   return nextView(d);
 }
 
@@ -102,10 +115,10 @@ export function onCheck(field: Field, text: string, draft: Draft): View {
     d.accepted[field] = draft[field]!;
     return nextView(d);
   }
-  if (v !== undefined) {
+  d.dropped = undefined;
+  if (v !== undefined && take(d, field, v)) {
     // Said the same unusual number twice: she means it. Accept it rather than argue.
     if (Math.abs(v - draft[field]!) < 0.051) d.accepted[field] = v;
-    d[field] = v;
   }
   return nextView(d);
 }
@@ -132,7 +145,8 @@ export function onCorrect(text: string, draft: Draft): View {
   }
   const d = copy(draft);
   d.heard = text.trim();
-  for (const f of FIELDS) if (p[f] !== undefined) { d[f] = p[f]; delete d.accepted[f]; d.low = d.low.filter((x) => x !== f); }
+  d.dropped = undefined;
+  for (const f of FIELDS) if (take(d, f, p[f])) { delete d.accepted[f]; d.low = d.low.filter((x) => x !== f); }
   return nextView(d);
 }
 

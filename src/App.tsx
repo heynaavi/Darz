@@ -3,7 +3,7 @@ import { nextView, onVisit, onField, onCheck, onWhich, onCorrect, makeRecord, GI
 import { store, today, todays, useStore } from './lib/store';
 import { dayOf, progressLine } from './lib/progress';
 import { parseUtterance } from './lib/parse';
-import { cancelVoice, setSlow, setSpeechLang, beep, setVoiceChoice } from './lib/speech';
+import { cancelVoice, setSlow, setSpeechLang, beep, setVoiceChoice, takeGuesses } from './lib/speech';
 import { T, firstIn, wantsLang } from './lib/lang';
 import { childById } from './data/roster';
 import { emptyDraft, type Draft, type Field, type Sink, type View } from './types';
@@ -50,25 +50,35 @@ export default function App() {
   };
 
   /** The rules go first. A sentence they cannot use is shown to the second reader, when the server has one. */
-  const read = (text: string): Promise<string> => (understood(view, text) ? Promise.resolve(text) : secondRead(text, view));
+  // What the reader is told besides her words: the recogniser's other guesses, and what is known about this child.
+  const notesFor = (v: View): string[] => {
+    const id = 'draft' in v ? v.draft.childId : undefined;
+    if (!id) return [];
+    return [...store.get().records.filter((r) => r.childId === id).flatMap((r) => r.notes || []), ...('draft' in v ? v.draft.notes : [])];
+  };
+  const ask = (text: string, v: View) => secondRead(text, v, '', takeGuesses(), notesFor(v));
+  const read = (text: string): Promise<string> => (understood(view, text) ? Promise.resolve(text) : ask(text, view));
   const withReader = (text: string, then: (t: string) => void) => {
     // "Marathi mein bolo": the language changes and the same screen asks its question again in it.
     const want = wantsLang(text);
     if (want) { store.setLang(want); setSpeechLang(want); return go(view); }
     if (understood(view, text)) return then(text);
     const at = gen.current;
-    secondRead(text, view).then((t) => { if (gen.current === at) then(t); });
+    ask(text, view).then((t) => { if (gen.current === at) { saidAs.current = text; then(t); saidAs.current = null; } });
   };
   const advance = (d: Draft) => go(nextView(d));
+  // When the second reader rewrote her sentence, the screen still shows her own words; the numbers show what was understood.
+  const saidAs = useRef<string | null>(null);
+  const own = (v: View): View => (saidAs.current && 'draft' in v ? { ...v, draft: { ...v.draft, heard: saidAs.current } } as View : v);
   const setSink = (f: Sink | null) => { sink.current = f; };
 
   const onVisitText = (text: string, draft: Draft) => {
     // "Kitne baaki hain?" before a child is named: say where the day stands.
     if (!draft.childId && parseUtterance(text).progress) return go({ name: 'home', line: progressLine(store.get().lang, dayOf(store.get())) });
-    withReader(text, (t) => go(onVisit(t, draft)));
+    withReader(text, (t) => go(own(onVisit(t, draft))));
   };
-  const onFieldText = (field: Field, text: string, draft: Draft) => withReader(text, (t) => go(onField(field, t, draft)));
-  const onCheckText = (field: Field, text: string, draft: Draft) => withReader(text, (t) => go(onCheck(field, t, draft)));
+  const onFieldText = (field: Field, text: string, draft: Draft) => withReader(text, (t) => go(own(onField(field, t, draft))));
+  const onCheckText = (field: Field, text: string, draft: Draft) => withReader(text, (t) => go(own(onCheck(field, t, draft))));
   const onWhichText = (text: string, draft: Draft) => withReader(text, (t) => go(onWhich(t, draft)));
   const onCorrectText = (text: string, draft: Draft) => go(onCorrect(text, draft));
 
@@ -115,7 +125,9 @@ export default function App() {
       break;
     case 'confirm':
       screen = <Confirm draft={view.draft} setSink={setSink} read={read} onCancel={() => go({ name: 'home' })} onYes={() => save(view.draft)}
-        onCorrect={(t) => onCorrectText(t, view.draft)} onFix={(f) => go({ name: 'listen', purpose: f, draft: view.draft })} />;
+        onCorrect={(t) => onCorrectText(t, view.draft)} onFix={(f) => go({ name: 'listen', purpose: f, draft: view.draft })}
+        onNote={(n) => go({ name: 'confirm', draft: { ...view.draft, notes: Array.from(new Set([...view.draft.notes, n])) } })}
+        past={store.get().records.filter((r) => r.childId === view.draft.childId && r.date !== today()).flatMap((r) => r.notes || [])} />;
       break;
     case 'result':
       screen = <Result childId={view.childId} setSink={setSink} onNext={() => go({ name: 'listen', purpose: 'visit', draft: emptyDraft() })}

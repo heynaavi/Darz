@@ -11,6 +11,7 @@ import type { Draft, Field, Sink } from '../types';
 import { useLang } from '../lib/store';
 import { t, nm } from '../lib/tx';
 import { T, firstIn } from '../lib/lang';
+import { askFor } from '../lib/say';
 
 type Phase = 'prompt' | 'listening' | 'thinking' | 'retry' | 'denied' | 'nomic' | 'offline' | 'service' | 'hardware';
 
@@ -42,7 +43,7 @@ export function Listen({ purpose, draft, feed, onText, onCancel, setSink }: {
       if (feed && attempt === 0) { finish(feed); return; }
       if (purpose !== 'visit') {
         const tries = purpose === 'name' ? draft.tries.name : draft.tries[purpose];
-        await speak(T[lang].ask[purpose][tries > 0 || attempt > 0 ? 1 : 0]);
+        await speak(askFor(purpose, tries > 0 || attempt > 0, lang, attempt === 0 ? draft : undefined));
         if (!live(t)) return;
       } else if (child && attempt === 0) {
         await speak(T[lang].bothFor(firstIn(lang, child)));
@@ -125,7 +126,7 @@ export function Listen({ purpose, draft, feed, onText, onCancel, setSink }: {
       </div>
 
       <p className="pad" aria-live="polite" style={{ marginTop: 8, minHeight: 96, fontSize: 23, lineHeight: 1.45, fontWeight: 600, textAlign: 'center' }}>
-        {text ? `“${text}${waiting ? '…' : '”'}` : <span className="muted" style={{ fontSize: 17 }}>{stuck ? HELP[phase] : purpose === 'visit' && !child ? t('जैसे: “पिंकी देवी, आठ किलो तीन सौ ग्राम, लंबाई चौरासी”') : ''}</span>}
+        {text ? `“${text}${waiting ? '…' : '”'}` : <span className="muted" style={{ fontSize: 17 }}>{stuck ? HELP[phase] : draft.dropped && draft.dropped.field === purpose ? <span style={{ color: 'var(--warn, #B7791F)', fontWeight: 700 }}><s>{fmt(draft.dropped.value)} {purpose === 'weight' ? t('किलो') : t('सेमी')}</s> · {t('यह हो नहीं सकता, फिर बोलिए')}</span> : purpose === 'visit' && !child ? t('जैसे: “पिंकी देवी, आठ किलो तीन सौ ग्राम, लंबाई चौरासी”') : ''}</span>}
       </p>
 
       <div className="card" data-in style={{ margin: '8px 22px 0' }}>

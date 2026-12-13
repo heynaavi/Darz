@@ -62,12 +62,12 @@ export const resetServer = () => fetch('/api/reset', { method: 'POST' }).catch((
  * Asks the second reader about a sentence the rules could not use. Resolves to a plainer sentence,
  * or to the same words when there is no server, no key, no answer in time, or nothing better.
  */
-export async function secondRead(text: string, view: View, last = ''): Promise<string> {
+export async function secondRead(text: string, view: View, last = '', guesses: string[] = [], notes: string[] = []): Promise<string> {
   if (!online || !reader?.on) return text;
   try {
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), 7000);
-    const r = await fetch('/api/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, view, last }), signal: ctl.signal });
+    const r = await fetch('/api/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, view, last, guesses, notes }), signal: ctl.signal });
     clearTimeout(t);
     if (!r.ok) return text;
     const j = (await r.json()) as { text: string | null };

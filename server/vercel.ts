@@ -48,6 +48,9 @@ export function status(_req: Req, res: ServerResponse) {
   json(res, 200, { records: [], calls: [], still: true, reader: state(), voice: voiceState() });
 }
 
+/** A short list of short strings from the request, whatever was sent. */
+const strings = (x: unknown, n: number): string[] => (Array.isArray(x) ? x.filter((s): s is string => typeof s === 'string').map((s) => s.slice(0, 200)).slice(0, n) : []);
+
 export async function read(req: Req, res: ServerResponse) {
   if (req.method !== 'POST') return json(res, 405, { error: 'POST only' });
   if (!reader.on || !allowRead()) return json(res, 200, { text: null });
@@ -57,7 +60,7 @@ export async function read(req: Req, res: ServerResponse) {
   const view = body.view as View | undefined;
   if (!text.trim() || !view || typeof view.name !== 'string') return json(res, 400, { error: 'text and view are needed' });
   if (understood(view, text)) return json(res, 200, { text: null });
-  const reading = await reader.read(contextFor(view, text, String(body.last || '').slice(0, 300)));
+  const reading = await reader.read(contextFor(view, text, String(body.last || '').slice(0, 300), undefined, strings(body.guesses, 4), strings(body.notes, 6)));
   json(res, 200, { text: reading ? canonical(reading, view, undefined, text) : null });
 }
 

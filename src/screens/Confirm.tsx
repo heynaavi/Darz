@@ -12,8 +12,13 @@ import { t, nm, ageL } from '../lib/tx';
 import { readBackParts } from '../lib/say';
 
 /** Read-back: Darj says what it understood, then waits for "haan" or "nahi". Nothing is saved before that. */
-export function Confirm({ draft, onYes, onCorrect, onFix, onCancel, setSink, read }: {
-  draft: Draft; read?(text: string): Promise<string>; onYes(): void; onCorrect(text: string): void; onFix(f: Field): void; onCancel(): void; setSink(s: Sink | null): void;
+/** "Note: khana kam kha raha hai", "likho ki bukhar tha": a note about the child, kept with the record. */
+const NOTE_SAID = /^\s*(?:note|notes|नोट|likh(?:o|iye|ie)?\s+(?:ki|ke)|लिख(?:ो|िए|ें)\s+(?:कि|के))\s*[:,-]?\s*(.{3,})$/i;
+
+export function Confirm({ draft, onYes, onCorrect, onFix, onNote, onCancel, setSink, read, past = [] }: {
+  draft: Draft; read?(text: string): Promise<string>; onYes(): void; onCorrect(text: string): void; onFix(f: Field): void; onNote(text: string): void; onCancel(): void; setSink(s: Sink | null): void;
+  /** Notes from her earlier visits with this child. */
+  past?: string[];
 }) {
   const ref = useScreenIn<HTMLDivElement>();
   const lang = useLang();
@@ -24,6 +29,17 @@ export function Confirm({ draft, onYes, onCorrect, onFix, onCancel, setSink, rea
   const [heard, setHeard] = useState('');
   const [replay, setReplay] = useState(0);
   const [fixing, setFixing] = useState(false);
+  const [noting, setNoting] = useState(false);
+  /** Tap "add something": stop the read-back, listen once, and keep what she says as a note. */
+  const takeNote = async () => {
+    cancelVoice(); setSink(null); setHl(null); newToken();
+    if (!canListen() || !navigator.onLine) return;
+    setNoting(true); setMode('listening'); setHeard('');
+    beep('start');
+    const r = await listen(setHeard, setLoud, 15000).done;
+    setNoting(false); setMode('idle');
+    if (r.text.trim()) onNote(r.text.trim());
+  };
   // Hindi shows the notes as she said them; Marathi and English show the same wording the read-back speaks.
   const notes = lang === 'hi' ? [...draft.notes, ...(draft.followUp ? [`अगली मुलाक़ात: ${draft.followUp}`] : [])] : draft.notes.map((n) => noteIn(lang, n));
 
@@ -34,6 +50,8 @@ export function Confirm({ draft, onYes, onCorrect, onFix, onCancel, setSink, rea
     const stale = () => !live(t) || fed;
 
     const reply = async (heardText: string, round: number) => {
+      const said = NOTE_SAID.exec(heardText);
+      if (said) return onNote(said[1].trim());
       // A reply the rules cannot use goes to the second reader first, when there is one.
       const text = read ? await read(heardText) : heardText;
       if (!live(t)) return;
@@ -148,7 +166,22 @@ export function Confirm({ draft, onYes, onCorrect, onFix, onCancel, setSink, rea
             <q>{draft.heard}</q>
           </div>
         )}
-        <p className="pad muted" data-in style={{ margin: '16px 0 12px', fontSize: 16 }}>{t('नंबर ग़लत है? उसे छूकर सिर्फ़ वही दोबारा बोलिए।')}</p>
+        {past.length > 0 && (
+          <div className="pad" data-in style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <span className="label">{t('पिछली बार की बातें')}</span>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>{past.slice(-3).map((n) => <span key={n} className="chip" style={{ background: 'var(--soft)', color: 'var(--ink2)' }}>{n}</span>)}</div>
+          </div>
+        )}
+        <div className="pad" data-in style={{ margin: '16px 0 12px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <button className="notebtn press" onClick={takeNote} disabled={noting}>
+            <Icon name="mic" size={20} color="var(--brand)" weight={2} />
+            <span style={{ flex: 1, textAlign: 'left' }}>
+              <span style={{ display: 'block', fontSize: 16.5, fontWeight: 700 }}>{noting ? t('सुन रही हूँ…') : t('बच्चे के बारे में कुछ जोड़ें')}</span>
+              <span className="sub" style={{ display: 'block' }}>{noting && heard ? `“${heard}”` : t('जैसे: “खाना कम खा रहा है”')}</span>
+            </span>
+          </button>
+          <span className="muted" style={{ fontSize: 15 }}>{t('नंबर ग़लत है? उसे छूकर सिर्फ़ वही दोबारा बोलिए।')}</span>
+        </div>
       </div>
 
       <div className="sheet" data-in>

@@ -5,7 +5,7 @@ import { T, firstIn, nameIn, sayIntIn, wantsLang, type Lang } from './lang';
 import { parseUtterance } from './parse';
 import { matchChild } from './match';
 import { nextView, onVisit, onField, onCheck, onWhich, onCorrect, makeRecord, FIELDS, GIVE_UP_NAME, GIVE_UP_FIELD , namesAnother } from './flow';
-import { askLine, whichLine, checkLine, readBack, resultLine, summaryLine } from './say';
+import { askLine, askFor, whichLine, checkLine, readBack, resultLine, summaryLine } from './say';
 import { emptyDraft, type Draft, type Field, type View } from '../types';
 import type { Rec } from './store';
 import { SMALL_TALK, understood, contextFor, canonical, type Reading, type ReadContext } from './reader';
@@ -272,7 +272,7 @@ export class Call {
           const need = FIELDS.filter((f) => next.draft[f] === undefined);
           if (need.length === 2) return ask(this.t.bothFor(firstIn(this.lang, c)));
         }
-        return ask(askLine(next.purpose, again, this.lang));
+        return ask(askFor(next.purpose, again, this.lang, next.draft));
       }
       case 'which': return ask(whichLine(next.draft, this.lang));
       case 'check': return ask(checkLine(next.draft, next.field, this.lang));

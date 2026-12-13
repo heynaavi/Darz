@@ -47,6 +47,9 @@ Rules that matter more than being helpful:
 - child must be an id from the list, chosen because the name she said matches that child (allow for accent and spelling). If two children fit and she did not say which, leave child null. If the name is not on the list, leave child null.
 - Do not carry over anything from what Darz asked. Only what she said counts.
 - At a check, Darz heard a number far from last month and asked whether to keep it. If she says the number Darz heard is right, is new, should be written, or should not be changed ("sahi hai", "naya hai", "yahi likho", "update mat karo", "it is new"), the intent is "yes". If she gives a number, the intent is "visit" with that number. If she only says it is wrong, the intent is "no".
+- The recogniser often turns a Hindi number word into a similar-sounding word or name. Read by sound, not by spelling: "chaurasiya"/"चौरसिया"/"chaurasia" is chaurasi = 84, "tirasi"/"तरासी" is 83, "chhiyasi" 86, "pachasi" 85, "satasi" 87, "athasi" 88, "nawasi" 89, "assi"/"अस्सी"/"ussi" 80, "nabbe" 90, "barah"/"bara" 12, "terah" 13, "no"/"now"/"नो" can be nau = 9, "centre"/"सेंटर"/"senti" is centimetre, "kilo"/"kg"/"केजी" is kilogram, "gram"/"ग्राम" is grams. When Darz is waiting for one value and her words hold one word that sounds like a number, that word is the number.
+- "also_heard" lists the recogniser's other guesses for the same speech; one of them may carry the number more clearly. "child_notes" are what she said about this child on earlier visits; use them only to understand her, never as a reading.
+- A child under six weighs between about 2 and 30 kg and measures between about 45 and 125 cm, and changes little in a month. A reading far outside that is a mishearing: never return it. If no plausible number fits her words, leave the field null so Darz asks again.
 - Each child comes with last month's weight and height, and "so_far" holds numbers already taken in this visit. Use them for one thing only: choosing between readings her words allow. A recogniser swaps numbers that sound alike (teen/tees, chhiyasi/chhiyasath, aath/saath), and a child gains a few hundred grams or a centimetre or two in a month, so when a word could be two numbers, take the one near last month. When her words are clear, keep them even if they are far from last month: Darz will ask her about it. Never copy last month's number or a so_far number into a field she did not speak.
 
 Fill "working" first, briefly: the language you think it is, then each number word she used with its value, one by one (for example: Tamil; onbadhu = 9; irunooru = 200 (grams); enbadhu = 80). Compound words count as one number: work out tens and units separately. If you do not know a number word for certain, write "unknown" for it and leave that field null. A missing number is fine, because Darz will ask her for it. A wrong number is not.`;
@@ -1885,6 +1888,47 @@ function pickCandidate(text, candidates, age) {
 	if (/(पहल[ीा]|pehl[ia]|pahl[ia]|first)/i.test(t)) return candidates[0];
 	if (/(दूसर[ीा]|dusr[ia]|doosr[ia]|second)/i.test(t)) return candidates[1];
 }
+// src/lib/growth.ts
+/**
+* Whether a number could be this child's at all, as opposed to unusual. A misheard number ("160 kilo",
+* "1 cm", "909") is never shown or offered for keeping: it is dropped, read again, and asked for again.
+* Unusual but possible numbers still go to the last-month check.
+*/
+function possible(child, field, v) {
+	if (field === "weight") {
+		if (!(v >= 1.5 && v <= 30)) return false;
+		return !child || v >= child.last.weight * .6 && v <= child.last.weight * 1.6;
+	}
+	if (!(v >= 40 && v <= 130)) return false;
+	return !child || v >= child.last.height - 15 && v <= child.last.height + 20;
+}
+function checkValue(child, field, v) {
+	if (field === "weight") {
+		if (v < 2 || v > 25) return {
+			ok: false,
+			reason: "range",
+			last: child.last.weight
+		};
+		const d = Math.abs(v - child.last.weight);
+		if (d > 1 || d / child.last.weight > .1) return {
+			ok: false,
+			reason: "jump",
+			last: child.last.weight
+		};
+		return { ok: true };
+	}
+	if (v < 45 || v > 120) return {
+		ok: false,
+		reason: "range",
+		last: child.last.height
+	};
+	if (v < child.last.height - 1 || v > child.last.height + 4) return {
+		ok: false,
+		reason: "jump",
+		last: child.last.height
+	};
+	return { ok: true };
+}
 // src/lib/flow.ts
 var ageOf = (p) => ({
 	months: p.ageYearsOnly === void 0 ? p.ageMonths : void 0,
@@ -2004,8 +2048,27 @@ function unreadNumber(t, roster) {
 		return x.k === "w" && !!next && next.k === "tag" && UNITS.has(next.t) && !(x.roman ? FILLER_EN : FILLER_HI).has(x.key) && matchChild(x.raw, roster).candidates.length === 0;
 	});
 }
-/** Would the rules get anywhere with this sentence at this point in the visit? */
+/**
+* Would the rules get anywhere with this sentence at this point in the visit? A number the rules found that
+* this child could not have, or that is far from last month, counts as not understood: recognisers swap
+* sound-alike numbers ("chaurasi"/"chauhattar"), so Claude reads it too, and the reading nearer last month wins.
+*/
 function understood(view, text, roster = ROSTER) {
+	if (!rulesGetIt(view, text, roster)) return false;
+	const draft = "draft" in view ? view.draft : void 0;
+	const hint = view.name === "listen" && (view.purpose === "weight" || view.purpose === "height") ? view.purpose : view.name === "check" ? view.field : void 0;
+	const p = parseUtterance(text.trim(), hint);
+	const named = draft?.childId ? void 0 : matchChild(text, roster).child;
+	const kid = draft?.childId && !namesAnother(text, draft, roster) ? roster.find((c) => c.id === draft.childId) : named;
+	for (const f of ["weight", "height"]) {
+		const v = p[f];
+		if (v === void 0) continue;
+		if (!possible(kid, f, v)) return false;
+		if (kid && !checkValue(kid, f, v).ok && !(view.name === "check" && view.field === f && draft && Math.abs((draft[f] ?? -1) - v) < .051)) return false;
+	}
+	return true;
+}
+function rulesGetIt(view, text, roster) {
 	const t = text.trim();
 	if (!t) return true;
 	const p = parseUtterance(t);
@@ -2043,15 +2106,17 @@ var WAITING = {
 	confirm: "yes or no to the read-back, or a correction",
 	result: "the next child, or that she is done"
 };
-function contextFor(view, heard, lastLine, roster = ROSTER) {
+function contextFor(view, heard, lastLine, roster = ROSTER, alsoHeard = [], notes = []) {
 	const draft = "draft" in view ? view.draft : void 0;
 	const stage = view.name === "listen" ? view.purpose : view.name === "check" ? `check` : view.name;
 	const pool = view.name === "which" && draft?.candidates?.length ? draft.candidates.map(childById) : roster;
 	return {
 		heard,
+		...alsoHeard.length ? { also_heard: alsoHeard.slice(0, 4) } : {},
 		darz_asked: lastLine,
 		waiting_for: (WAITING[stage] || WAITING.visit) + (view.name === "check" ? ` (${view.field})` : ""),
 		current_child: draft?.childId ?? null,
+		...notes.length ? { child_notes: notes.slice(-6) } : {},
 		so_far: draft && (draft.weight !== void 0 || draft.height !== void 0) ? {
 			weight_kg: draft.weight,
 			height_cm: draft.height
@@ -2164,6 +2229,8 @@ function status(_req, res) {
 		voice: voiceState()
 	});
 }
+/** A short list of short strings from the request, whatever was sent. */
+var strings = (x, n) => Array.isArray(x) ? x.filter((s) => typeof s === "string").map((s) => s.slice(0, 200)).slice(0, n) : [];
 async function read(req, res) {
 	if (req.method !== "POST") return json(res, 405, { error: "POST only" });
 	if (!reader.on || !allowRead()) return json(res, 200, { text: null });
@@ -2177,7 +2244,7 @@ async function read(req, res) {
 	const view = body.view;
 	if (!text.trim() || !view || typeof view.name !== "string") return json(res, 400, { error: "text and view are needed" });
 	if (understood(view, text)) return json(res, 200, { text: null });
-	const reading = await reader.read(contextFor(view, text, String(body.last || "").slice(0, 300)));
+	const reading = await reader.read(contextFor(view, text, String(body.last || "").slice(0, 300), void 0, strings(body.guesses, 4), strings(body.notes, 6)));
 	json(res, 200, { text: reading ? canonical(reading, view, void 0, text) : null });
 }
 /** One spoken line as MP3 in the natural voice. 204 when it is off, so the app uses the phone's voice. */

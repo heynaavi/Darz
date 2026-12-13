@@ -41,6 +41,10 @@ const report = (r: ListenReport) => { try { window.dispatchEvent(new CustomEvent
 
 const HARD = new Set(['not-allowed', 'service-not-allowed', 'audio-capture', 'network', 'language-not-supported']);
 
+let lastGuesses: string[] = [];
+/** The recogniser's other guesses for the last thing heard, for the second reader. Read once. */
+export const takeGuesses = (): string[] => { const g = lastGuesses; lastGuesses = []; return g; };
+
 export function listen(onInterim: (t: string) => void, onSound?: (on: boolean) => void, maxMs = 20000, choose?: Chooser): ListenHandle {
   const Ctor = SR();
   if (!Ctor) return { done: Promise.resolve({ text: '', error: 'other', code: 'unsupported' }), stop() {} };
@@ -65,7 +69,7 @@ export function listen(onInterim: (t: string) => void, onSound?: (on: boolean) =
       rec.lang = localeOf(speechLang);
       rec.interimResults = true;
       rec.continuous = false;
-      rec.maxAlternatives = choose ? 5 : 1;
+      rec.maxAlternatives = 5;
       let finalText = '';
       let interim = '';
       let code: string | undefined;
@@ -101,13 +105,17 @@ export function listen(onInterim: (t: string) => void, onSound?: (on: boolean) =
           window.setTimeout(() => { if (!stopped) run(); else finish({ text: '', code }); }, 150);
           return;
         }
-        if (choose && parts.length) {
+        lastGuesses = [];
+        if (parts.length) {
           // Build whole-sentence guesses: the nth guess of every stretch, joined.
           const depth = Math.max(...parts.map((g) => g.length));
           const whole: string[] = [];
           for (let k = 0; k < depth; k++) whole.push((parts.map((g) => g[Math.min(k, g.length - 1)]).join(' ') + ' ' + interim).trim());
-          const picked = choose(Array.from(new Set(whole)));
+          const unique = Array.from(new Set(whole));
+          const picked = choose ? choose(unique) : '';
           if (picked && picked !== text) { text = picked; onInterim(text); }
+          // Kept for the second reader: what else the recogniser thought she might have said.
+          lastGuesses = unique.filter((g) => g && g !== text);
         }
         let error: ListenError | undefined;
         if (code === 'not-allowed' || code === 'service-not-allowed') error = 'denied';

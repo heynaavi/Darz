@@ -11,6 +11,7 @@ import { parseUtterance } from './parse';
 import { matchChild, pickCandidate } from './match';
 import { tokenize, rk, dk } from './text';
 import { ageOf, namesAnother } from './flow';
+import { checkValue, possible } from './growth';
 import type { View } from '../types';
 
 export interface Reading {
@@ -25,10 +26,14 @@ export interface Reading {
 
 export interface ReadContext {
   heard: string;
+  /** The recogniser's other guesses for the same speech, when it gave any. */
+  also_heard?: string[];
   /** What Darz asked just before she spoke. */
   darz_asked: string;
   waiting_for: string;
   current_child: string | null;
+  /** Notes from her earlier visits with the child in hand ("was ill", "eats little"). */
+  child_notes?: string[];
   /** Numbers already taken for this child in this visit, if any. */
   so_far: { weight_kg?: number; height_cm?: number } | null;
   /** Her list, with last month's numbers: what a reading can be weighed against. */
@@ -64,8 +69,29 @@ function unreadNumber(t: string, roster: Child[]): boolean {
   });
 }
 
-/** Would the rules get anywhere with this sentence at this point in the visit? */
+/**
+ * Would the rules get anywhere with this sentence at this point in the visit? A number the rules found that
+ * this child could not have, or that is far from last month, counts as not understood: recognisers swap
+ * sound-alike numbers ("chaurasi"/"chauhattar"), so Claude reads it too, and the reading nearer last month wins.
+ */
 export function understood(view: View, text: string, roster: Child[] = ROSTER): boolean {
+  if (!rulesGetIt(view, text, roster)) return false;
+  const draft = 'draft' in view ? view.draft : undefined;
+  const hint = view.name === 'listen' && (view.purpose === 'weight' || view.purpose === 'height') ? view.purpose : view.name === 'check' ? view.field : undefined;
+  const p = parseUtterance(text.trim(), hint);
+  const named = draft?.childId ? undefined : matchChild(text, roster).child;
+  const kid = draft?.childId && !namesAnother(text, draft, roster) ? roster.find((c) => c.id === draft.childId) : named;
+  for (const f of ['weight', 'height'] as const) {
+    const v = p[f];
+    if (v === undefined) continue;
+    if (!possible(kid, f, v)) return false;
+    // At the check she was asked about this very number: saying it again is an answer, not a mishearing.
+    if (kid && !checkValue(kid, f, v).ok && !(view.name === 'check' && view.field === f && draft && Math.abs((draft[f] ?? -1) - v) < 0.051)) return false;
+  }
+  return true;
+}
+
+function rulesGetIt(view: View, text: string, roster: Child[]): boolean {
   const t = text.trim();
   if (!t) return true;
   const p = parseUtterance(t);
@@ -116,15 +142,17 @@ const WAITING: Record<string, string> = {
   result: 'the next child, or that she is done',
 };
 
-export function contextFor(view: View, heard: string, lastLine: string, roster: Child[] = ROSTER): ReadContext {
+export function contextFor(view: View, heard: string, lastLine: string, roster: Child[] = ROSTER, alsoHeard: string[] = [], notes: string[] = []): ReadContext {
   const draft = 'draft' in view ? view.draft : undefined;
   const stage = view.name === 'listen' ? view.purpose : view.name === 'check' ? `check` : view.name;
   const pool = view.name === 'which' && draft?.candidates?.length ? draft.candidates.map(childById) : roster;
   return {
     heard,
+    ...(alsoHeard.length ? { also_heard: alsoHeard.slice(0, 4) } : {}),
     darz_asked: lastLine,
     waiting_for: (WAITING[stage] || WAITING.visit) + (view.name === 'check' ? ` (${view.field})` : ''),
     current_child: draft?.childId ?? null,
+    ...(notes.length ? { child_notes: notes.slice(-6) } : {}),
     so_far: draft && (draft.weight !== undefined || draft.height !== undefined) ? { weight_kg: draft.weight, height_cm: draft.height } : null,
     children: pool.map((c) => ({ id: c.id, name: c.nameEn, name_hindi: c.nameHi, age_months: c.ageMonths, last_weight_kg: c.last.weight, last_height_cm: c.last.height })),
   };
