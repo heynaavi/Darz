@@ -12,7 +12,9 @@ export type Suggestion =
   /** A red-zone child recorded today and not referred yet. */
   | { kind: 'refer'; child: Child; text: string; tag: string }
   /** A sentence to send as if she said it. */
-  | { kind: 'say'; text: string; tag: string };
+  | { kind: 'say'; text: string; tag: string }
+  /** The short tour of how Darz works, until she has seen it. */
+  | { kind: 'tour'; text: string; tag: string };
 
 const first = (c: Child, l: Lang) => (l === 'en' ? c.nameEn : c.nameHi).split(' ')[0];
 
@@ -28,6 +30,7 @@ const REFER: Record<Lang, (n: string) => string> = {
 };
 const LEFT: Record<Lang, string> = { hi: 'कितने बच्चे बाकी हैं?', mr: 'किती बाळं बाकी आहेत?', en: 'How many children are left?' };
 const DONE: Record<Lang, string> = { hi: 'बस, आज का काम खत्म', mr: 'बस, आजचं काम संपलं', en: 'That is all, done for today' };
+const TOUR: Record<Lang, string> = { hi: 'दर्ज कैसे चलाते हैं? सिखाइए', mr: 'दर्ज कसं वापरायचं? शिकवा', en: 'How do I use Darz? Show me' };
 const ASK: Record<Lang, string> = {
   hi: 'बच्चे का वज़न कम है तो क्या खिलाएँ?',
   mr: 'बाळाचं वजन कमी असेल तर काय खाऊ घालू?',
@@ -38,11 +41,13 @@ const ASK: Record<Lang, string> = {
 export const lastZone = (c: Child): Zone | undefined =>
   c.last.weight !== undefined && c.last.height !== undefined ? assess(c.sex, c.ageMonths, c.last.weight, c.last.height)?.zone : undefined;
 
-interface Data { records: Rec[]; away: { childId: string; date: string }[]; pending?: Pending }
+interface Data { records: Rec[]; away: { childId: string; date: string }[]; pending?: Pending; toured?: boolean }
 
 /** At most four, most pressing first. */
 export function suggest(s: Data, l: Lang): Suggestion[] {
   const out: Suggestion[] = [];
+  // Until she has seen it, the tour comes first: it is how she learns everything else.
+  if (!s.toured) out.push({ kind: 'tour', text: TOUR[l], tag: 'सीखें' });
   const day = dayOf(s);
   const d = today();
   const recs = s.records.filter((r) => r.date === d);

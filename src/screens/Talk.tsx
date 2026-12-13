@@ -5,7 +5,7 @@ import { ROSTER, WORKER, type Child } from '../data/roster';
 import { parseUtterance } from '../lib/parse';
 import { matchChild } from '../lib/match';
 import { chooseBest } from '../lib/choose';
-import { checkValue } from '../lib/growth';
+import { checkValue, assess } from '../lib/growth';
 import { fmt } from '../lib/numbers';
 import { store, useStore, today, todays, todayHi, chatStart, type Item, type Rec } from '../lib/store';
 import { suggest, type Suggestion } from '../lib/suggest';
@@ -34,6 +34,11 @@ const HELP: Record<Problem, string> = {
 
 // What she can say, in the language the screen is in. A tap says it for her.
 /** "Nayi baat shuru karo": a fresh chat, by voice. */
+/** "Darz kaise chalate hain?", "sikhao", "tutorial", "help": the short tour, at once and offline. */
+const TOUR_ASK = /(kaise|kese|kaisa)\s+(chala|chalate|chalaye|chalayein|use|istemal|istemaal|karte|kare)|sikha(o|iye|do|na)|tutorial|^help$|how\s+(do|to|does)\s+(i\s+)?(use|work)|show\s+me\s+how|कैसे\s+(चला|चलाते|इस्तेमाल|काम)|सिखा(ओ|इए|दो)|कसं\s+वापर|शिकवा/i;
+/** While the tour is open: a yes or "next" moves it on. */
+const TOUR_NEXT = /^(aage|aagey|age|agla|next|haan|han|ha|ok|okay|theek|chalo|hau|ho|आगे|अगला|हाँ|हां|ठीक|चलो|पुढे|हो)\b/i;
+
 const NEW_CHAT = /^(chalo\s+)?(nayi|nai|naya|new|navin)\s+(baat|baatcheet|batchit|chat|conversation|sanvad|samvad)|^(चलो\s+)?(नई|नया|नवीन)\s+(बात|बातचीत|चैट|संवाद)/i;
 
 const EXAMPLES: Record<Lang, { text: string; tag: string }[]> = {
@@ -90,6 +95,9 @@ export function Talk({ memo, feed, setSink, onProfile, onSummary }: {
   const [typed, setTyped] = useState('');
   const [sheet, setSheet] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
+  /** The step of the tour on screen, or null when no tour is open. */
+  const [tour, setTour] = useState<number | null>(null);
+  const tourRef = useRef<number | null>(null);
   /** The line Darz is saying right now, shown under the thread while it is spoken and then gone. */
   const [caption, setCaption] = useState('');
   /** The line being said and the word it has reached: the words light up from grey to ink as Darz says them. */
@@ -161,6 +169,7 @@ export function Talk({ memo, feed, setSink, onProfile, onSummary }: {
   const idea = (e: Suggestion) => {
     if (e.kind === 'visit') { voice.current = true; local(startFor(e.child.id, stRef.current, lang)); return; }
     if (e.kind === 'refer') { store.push([{ k: 'said', text: e.text }]); refer(e.child.id, 'done'); return; }
+    if (e.kind === 'tour') { store.push([{ k: 'said', text: e.text }]); showTour(0); return; }
     send(e.text);
   };
 
@@ -189,8 +198,36 @@ export function Talk({ memo, feed, setSink, onProfile, onSummary }: {
     beep('ok');
   };
 
+  /** Opens the tour at a step and says that step. Darz waits for "aage" or a tap: she looks at each step as long as she likes. */
+  const showTour = (n: number) => {
+    const tk = newToken();
+    hush();
+    keep({ ...stRef.current, open: null, queue: [] });
+    tourRef.current = n;
+    setTour(n);
+    setProblem(null);
+    const line = t(TOUR[n].say);
+    void sayThen({ items: [], say: [line], show: [line], state: stRef.current, tone: 'none', by: 'rules', stop: !voice.current }, tk);
+  };
+  /** The tour ends: seen to the end, skipped, or left for something she said. It is not offered again. */
+  const endTour = (said?: string) => {
+    tourRef.current = null;
+    setTour(null);
+    store.tourDone();
+    if (said !== undefined) return;
+    const tk = newToken();
+    hush();
+    const line = t('बस इतना ही। अब माइक छूकर पहला बच्चा बोलिए।');
+    store.push([{ k: 'darz', text: line }]);
+    void sayThen({ items: [], say: [line], show: [line], state: stRef.current, tone: 'ok', by: 'rules', stop: true }, tk);
+  };
+  const tourNext = () => { const n = tourRef.current; if (n === null) return; if (n + 1 < TOUR.length) showTour(n + 1); else endTour(); };
+
   const respond = (text: string, shown?: string, auto = true) => {
-    if (NEW_CHAT.test(text.trim())) { freshChat(); return; }
+    if (NEW_CHAT.test(text.trim())) { if (tourRef.current !== null) endTour(''); freshChat(); return; }
+    if (tourRef.current !== null && TOUR_NEXT.test(text.trim()) && text.trim().split(/\s+/).length <= 3) { setHeard(''); tourNext(); return; }
+    if (tourRef.current !== null) endTour(text);
+    if (TOUR_ASK.test(text.trim())) { store.push([{ k: 'said', text: shown ?? text }]); setHeard(''); showTour(0); return; }
     const tk = newToken();
     hush();
     setProblem(null);
@@ -202,6 +239,7 @@ export function Talk({ memo, feed, setSink, onProfile, onSummary }: {
       try { o = await handle(text, stRef.current, { ...io(), auto }); }
       catch { o = { items: [{ k: 'darz', text: T[store.get().lang].notClear }], say: [T[store.get().lang].notClear], show: [], state: stRef.current, tone: 'none', by: 'rules' }; }
       apply(o);
+      if (o.tour) { if (live(tk)) showTour(0); return; }
       if (live(tk)) void sayThen(o, tk);
     });
   };
@@ -353,7 +391,7 @@ export function Talk({ memo, feed, setSink, onProfile, onSummary }: {
           <button className="press" onClick={onProfile} aria-label={t('सेटिंग')}><WorkerFace size={38} /></button>
         </span>
       </header>
-      <button className="tk-day press" onClick={() => setSheet(true)} aria-label={t('बच्चों की सूची')}>
+      <button className={'tk-day press' + (tour === 3 ? ' tk-spot' : '')} onClick={() => setSheet(true)} aria-label={t('बच्चों की सूची')}>
         <span className="tk-n"><b key={day.done.length}>{day.done.length}</b><small> / {total} {t('बच्चे')}</small></span>
         <span className="tk-pills" style={{ gridTemplateColumns: `repeat(${total}, 1fr)` }}>
           {ROSTER.map((c) => {
@@ -374,7 +412,9 @@ export function Talk({ memo, feed, setSink, onProfile, onSummary }: {
           {now?.out.map((i) => <Card key={i.id} i={i} rec={i.k === 'record' ? s.records.find((r) => r.childId === i.childId && r.date === i.date) : undefined} lang={lang} onRefer={refer} onSummary={onSummary} />)}
           {now?.darz && phase !== 'thinking' && <div key={now.id + 'd'} className={'tk-voice' + (spoken && now.darz.includes(spoken.line) ? ' live' : '')}><i className="tk-me" aria-hidden>द</i><span role="button" tabIndex={0} title={t('फिर से सुनिए')} onClick={() => void again(now.darz!)} onKeyDown={(e) => { if (e.key === 'Enter') void again(now.darz!); }}><Said text={now.darz} spoken={spoken} /></span></div>}
 
-          {quietDay && !st.open && phase === 'idle' && (
+          {tour !== null && <Tour step={tour} spoken={spoken} onNext={tourNext} onSkip={() => endTour('')} onAsk={(q) => { endTour(q); send(q); }} />}
+
+          {quietDay && tour === null && !st.open && phase === 'idle' && (
             <div className="tk-hello" style={tall ? { minHeight: tall - 8 } : undefined}>
               {before.length > 0 && <span className="tk-up"><Icon name="up" size={14} weight={2.4} />{t('पिछली बातचीत ऊपर है')}</span>}
               <WorkerFace size={before.length ? 96 : 132} wave />
@@ -382,8 +422,8 @@ export function Talk({ memo, feed, setSink, onProfile, onSummary }: {
               <div className="tk-eg">
                 <span className="tk-label">{t('आज के लिए: बोलिए, या छुइए')}</span>
                 {(ideas.length ? ideas : EXAMPLES[lang].map((e): Suggestion => ({ kind: 'say', text: e.text, tag: e.tag }))).map((e) => (
-                  <button key={e.text} className="press" onClick={() => idea(e)}>
-                    <span>“{e.text}”{e.kind === 'visit' && <em>{whyL(e)}</em>}{e.kind === 'refer' && <em>{t('आज गंभीर, अभी रेफ़र नहीं')}</em>}</span>
+                  <button key={e.text} className={'press' + (e.kind === 'tour' ? ' tour' : '')} onClick={() => idea(e)}>
+                    <span>“{e.text}”{e.kind === 'tour' && <em>{t('एक मिनट में: क्या बोलें, सब कहाँ है')}</em>}{e.kind === 'visit' && <em>{whyL(e)}</em>}{e.kind === 'refer' && <em>{t('आज गंभीर, अभी रेफ़र नहीं')}</em>}</span>
                     <small>{t(e.tag)}</small>
                   </button>
                 ))}
@@ -424,8 +464,8 @@ export function Talk({ memo, feed, setSink, onProfile, onSummary }: {
         )}
         <span key={phase === 'speaking' ? caption : phase} className={'tk-state' + (problem ? ' warn' : '') + (phase === 'speaking' && !problem && caption ? ' cap live' : '')} role="status">{status}</span>
         <div className="tk-ctl">
-          <button className="tk-side press" onClick={() => setSheet(true)} aria-label={t('बच्चों की सूची')}><Icon name="list" size={22} weight={2} /></button>
-          <button className={`tk-mic ${phase}${loud ? ' loud' : ''}`} onClick={onMic} aria-label={phase === 'listening' ? t('बोलना पूरा') : t('छूकर बोलिए')}>
+          <button className={'tk-side press' + (tour === 3 ? ' tk-spot' : '')} onClick={() => setSheet(true)} aria-label={t('बच्चों की सूची')}><Icon name="list" size={22} weight={2} /></button>
+          <button className={`tk-mic ${phase}${loud ? ' loud' : ''}${tour === 0 ? ' tk-spot' : ''}`} onClick={onMic} aria-label={phase === 'listening' ? t('बोलना पूरा') : t('छूकर बोलिए')}>
             {phase === 'listening' ? <span className="tk-bars" ref={bars}>{SHAPE.map((h, n) => <i key={n} style={{ height: `${Math.round(18 + h * 26)}px`, animationDelay: `${n * 0.09}s` }} />)}</span>
               : phase === 'thinking' ? <span className="tk-wait"><b /><b /><b /></span>
               : <Icon name="mic" size={32} color="#fff" weight={2} />}
@@ -436,6 +476,62 @@ export function Talk({ memo, feed, setSink, onProfile, onSummary }: {
 
       {sheet && <Register onClose={() => setSheet(false)} onProfile={onProfile} onSummary={onSummary}
         onPick={(id) => { setSheet(false); local(startFor(id, stRef.current, lang)); }} />}
+    </div>
+  );
+}
+
+/** The tour, one step at a time: what Darz says, and an example of it to look at. Nothing in it is saved. */
+const TOUR: { title: string; say: string }[] = [
+  { title: 'एक बार बोलिए', say: 'माइक छूकर बच्चे का नाम, वज़न और लंबाई एक साथ बोलिए। मैं रिकॉर्ड भरकर पढ़ दूँगी और ज़ोन बता दूँगी।' },
+  { title: 'रंग बताता है सेहत', say: 'हरा मतलब ठीक। पीला मतलब वज़न कम, खाने की सलाह दीजिए। लाल मतलब गंभीर, आज ही एन आर सी भेजिए।' },
+  { title: 'गलती हो तो बोल दीजिए', say: 'कुछ गलत सुना हो तो बस बोलिए, जैसे नहीं, लंबाई पचासी। मैं ठीक कर दूँगी।' },
+  { title: 'सब कहाँ रहता है', say: 'ऊपर की पट्टी में आज की गिनती है। उसे या नीचे सूची का बटन छुएँ, तो हर बच्चा और उसका पिछला रिकॉर्ड दिखेगा। सब आपके फ़ोन में रहता है।' },
+  { title: 'कुछ भी पूछिए', say: 'जो आप बोलती हैं, मुझे याद रहता है। पूछिए कितने बाकी हैं, किसी बच्चे का पिछला वज़न, या काम का कोई भी सवाल।' },
+];
+const TOUR_QS = ['कितने बच्चे बाकी हैं?', 'गुड़िया का पिछला वज़न कितना था?', 'बच्चे का वज़न कम है तो क्या खिलाएँ?'];
+
+function Tour({ step, spoken, onNext, onSkip, onAsk }: { step: number; spoken: Spoken | null; onNext(): void; onSkip(): void; onAsk(q: string): void }) {
+  const s = TOUR[step];
+  const last = step === TOUR.length - 1;
+  const pinky = ROSTER[0];
+  const sample = assess(pinky.sex, pinky.ageMonths, 8.3, 84);
+  return (
+    <div className="tk-tour" key={step}>
+      <div className="tk-tour-top">
+        <span className="tk-label">{t('सीखिए')} · {step + 1}/{TOUR.length}</span>
+        <span className="tk-tour-dots">{TOUR.map((_, n) => <i key={n} className={n <= step ? 'on' : ''} />)}</span>
+      </div>
+      <h3>{t(s.title)}</h3>
+      <div className="tk-tour-show">
+        {(step === 0 || step === 2) && <span className="tk-tour-eg">{t('उदाहरण')}</span>}
+        {step === 0 && sample && <>
+          <div className="tk-said">“{t('पिंकी, आठ किलो तीन सौ, लंबाई चौरासी')}”</div>
+          <RecordCard c={pinky} rec={{ childId: pinky.id, date: today(), weight: 8.3, height: 84, notes: [], zone: sample.zone, z: sample.z, sd3: sample.sd3, sd2: sample.sd2, at: 0 }} lang={store.get().lang} live={false} onRefer={() => {}} />
+        </>}
+        {step === 1 && <div className="tk-tour-zones">
+          {(['green', 'yellow', 'red'] as const).map((z) => (
+            <div key={z} style={{ background: ZONES[z].tint, color: ZONES[z].deep }}>
+              <i className="dot" style={{ background: ZONES[z].solid }} /><b>{t(z === 'green' ? 'ठीक' : ZONES[z].label)}</b><span>{t(z === 'green' ? 'अगले महीने फिर तौलिए' : z === 'yellow' ? 'पोषण की सलाह दीजिए' : 'आज ही NRC भेजिए')}</span>
+            </div>
+          ))}
+        </div>}
+        {step === 2 && <>
+          <div className="tk-said">“{t('नहीं, लंबाई पचासी')}”</div>
+          <div className="tk-tour-fix"><span>{t('लंबाई')}</span><s>84</s><Icon name="check" size={15} weight={3} /><b>85 {t('सेमी')}</b></div>
+        </>}
+        {step === 3 && <ul className="tk-tour-where">
+          <li><Icon name="up" size={16} weight={2.6} /><span><b>{t('ऊपर की पट्टी')}</b>{t('आज कितने बच्चे हो गए, कौन बाकी')}</span></li>
+          <li><Icon name="list" size={16} weight={2.4} /><span><b>{t('सूची का बटन')}</b>{t('हर बच्चा, उसका पिछला रिकॉर्ड, नया बच्चा जोड़ें')}</span></li>
+          <li><Icon name="keyboard" size={16} weight={2.4} /><span><b>{t('कीबोर्ड')}</b>{t('बोल न सकें तो लिखिए')}</span></li>
+          <li><Icon name="check" size={16} weight={3} /><span><b>{t('आपके फ़ोन में')}</b>{t('नेटवर्क न हो, तब भी कुछ नहीं खोता')}</span></li>
+        </ul>}
+        {step === 4 && <div className="tk-tour-qs">{TOUR_QS.map((q) => <button key={q} className="press" onClick={() => onAsk(t(q))}>“{t(q)}”</button>)}</div>}
+      </div>
+      <p className="tk-tour-say"><Said text={t(s.say)} spoken={spoken} /></p>
+      <div className={'tk-btns' + (last ? ' one' : '')}>
+        <button className="tk-b ink press" onClick={onNext}>{last ? t('शुरू करें') : t('आगे')}</button>
+        {!last && <button className="tk-b line press" onClick={onSkip}>{t('छोड़ें')}</button>}
+      </div>
     </div>
   );
 }

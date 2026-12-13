@@ -8,7 +8,7 @@ const rec = (childId: string, zone: Rec['zone'], referral?: Rec['referral']): Re
 
 describe('what the empty chat offers', () => {
   it('starts with children to weigh, last month\'s weakest first, and always offers a question', () => {
-    const out = suggest({ records: [], away: [] }, 'hi');
+    const out = suggest({ records: [], away: [], toured: true }, 'hi');
     expect(out.length).toBeLessThanOrEqual(4);
     expect(out[0].kind).toBe('visit');
     const first = out[0].kind === 'visit' ? out[0].child : undefined;
@@ -20,14 +20,14 @@ describe('what the empty chat offers', () => {
   });
 
   it('puts an unreferred red child before anything else to weigh', () => {
-    const out = suggest({ records: [rec(ROSTER[0].id, 'red')], away: [] }, 'hi');
+    const out = suggest({ records: [rec(ROSTER[0].id, 'red')], away: [], toured: true }, 'hi');
     expect(out[0]).toMatchObject({ kind: 'refer', child: { id: ROSTER[0].id } });
-    expect(suggest({ records: [rec(ROSTER[0].id, 'red', 'done')], away: [] }, 'hi')[0].kind).toBe('visit');
+    expect(suggest({ records: [rec(ROSTER[0].id, 'red', 'done')], away: [], toured: true }, 'hi')[0].kind).toBe('visit');
   });
 
   it('offers the half-done visit first, and speaks her language', () => {
     const c = ROSTER[3];
-    const out = suggest({ records: [], away: [], pending: { childId: c.id, weight: 9, notes: [], date: today() } }, 'en');
+    const out = suggest({ records: [], away: [], toured: true, pending: { childId: c.id, weight: 9, notes: [], date: today() } }, 'en');
     expect(out[0]).toMatchObject({ kind: 'visit', why: 'pending' });
     expect(out[0].text).toContain(c.nameEn.split(' ')[0]);
     expect(out[0].text).toContain('kilos');
@@ -35,6 +35,13 @@ describe('what the empty chat offers', () => {
 
   it('offers the summary once most of the day is done', () => {
     const recs = ROSTER.slice(0, Math.ceil(ROSTER.length / 2) + 1).map((c) => rec(c.id, 'green'));
-    expect(suggest({ records: recs, away: [] }, 'hi').some((s) => s.tag === 'सार')).toBe(true);
+    expect(suggest({ records: recs, away: [], toured: true }, 'hi').some((s) => s.tag === 'सार')).toBe(true);
+  });
+
+  it('offers the tour first until she has seen it, and not after', () => {
+    const fresh = suggest({ records: [], away: [] }, 'hi');
+    expect(fresh[0].kind).toBe('tour');
+    expect(fresh.length).toBeLessThanOrEqual(4);
+    expect(suggest({ records: [], away: [], toured: true }, 'hi').some((x) => x.kind === 'tour')).toBe(false);
   });
 });

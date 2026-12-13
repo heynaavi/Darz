@@ -45,7 +45,9 @@ export type Action =
   | { t: 'add'; ref: string; nameHi: string; nameEn: string; sex: 'F' | 'M'; ageMonths?: number }
   | { t: 'refer'; child: string; status: 'done' | 'tomorrow' }
   | { t: 'remove'; child: string }
-  | { t: 'feedback'; text: string };
+  | { t: 'feedback'; text: string }
+  /** She asked how to use Darz: the app shows its short visual tour. */
+  | { t: 'tour' };
 
 export interface AgentReply {
   actions: Action[];
@@ -104,6 +106,11 @@ export const TOOLS = [
     name: 'note_feedback',
     description: "Keep something she says about the Darz app itself for the team that builds it: a complaint, a wish, praise, something that did not work (\"aawaz nahi aati\", \"yeh button chhota hai\", \"accha app hai\"). Not for anything about a child. After it, thank her in one short sentence.",
     input_schema: { type: 'object' as const, properties: { text: { type: 'string', description: 'What she said, in her words.' } }, required: ['text'] },
+  },
+  {
+    name: 'show_tour',
+    description: 'Show her the short visual tour of how Darz works (how to say a visit, what the colours mean, how to correct, where her records are, what she can ask). Use it when she asks how to use the app, what it can do, or to be taught or shown ("kaise chalate hain", "sikhao", "kya kya kar sakti ho", "help"). After it, end your turn with no text: the tour speaks for itself.',
+    input_schema: { type: 'object' as const, properties: {} },
   },
   {
     name: 'remove_record',
@@ -260,6 +267,9 @@ export function runTool(snap: Snapshot, name: string, input: unknown, actions: A
       actions.push({ t: 'remove', child: c.id });
       return { settled: true, result: { ok: true, say_nothing_more: true } };
     }
+    case 'show_tour':
+      actions.push({ t: 'tour' });
+      return { settled: true, result: { ok: true, say_nothing_more: true } };
     case 'note_feedback': {
       const text = str(a.text, 500);
       if (!text) return { settled: false, result: { ok: false, problem: 'text is empty.' } };

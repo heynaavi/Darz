@@ -407,3 +407,37 @@ table.form td { padding: 11px 8px; border-bottom: 1px solid var(--line); font-we
 .tk-eg button > span { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .tk-eg button em { font-style: normal; font-size: 13px; font-weight: 600; color: var(--ink3); }
 .tk-eg button:nth-of-type(4) { animation-delay: 0.4s; }
+
+/* The tour: one step at a time, an example to look at, Darz's line lighting up as it is said. */
+.tk-eg button.tour { border-color: var(--ink); border-width: 1.5px; }
+.tk-tour { background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 12px; animation: tkin 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.tk-tour-top { display: flex; align-items: center; justify-content: space-between; }
+.tk-tour-dots { display: flex; gap: 5px; }
+.tk-tour-dots i { width: 18px; height: 4px; border-radius: 2px; background: var(--line); transition: background 0.3s ease; }
+.tk-tour-dots i.on { background: var(--ink); }
+.tk-tour h3 { font-size: 22px; font-weight: 800; line-height: 1.2; margin: 0; }
+.tk-tour-show { display: flex; flex-direction: column; gap: 8px; background: var(--paper); border-radius: 16px; padding: 12px; }
+.tk-tour-show > * { animation: tkin 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.tk-tour-show > :nth-child(3) { animation-delay: 0.35s; }
+.tk-tour-show .tk-rec { pointer-events: none; }
+.tk-tour-zones { display: flex; flex-direction: column; gap: 6px; }
+.tk-tour-zones div { display: flex; align-items: center; gap: 8px; border-radius: 12px; padding: 9px 12px; font-size: 15px; }
+.tk-tour-zones b { font-weight: 800; }
+.tk-tour-zones span { margin-left: auto; font-weight: 600; font-size: 14px; text-align: right; }
+.tk-tour-fix { align-self: flex-start; display: flex; align-items: center; gap: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-size: 16px; }
+.tk-tour-fix s { color: var(--ink3, #9a968c); }
+.tk-tour-fix b { font-weight: 800; }
+.tk-tour-where { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.tk-tour-where li { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; line-height: 1.35; }
+.tk-tour-where li > :first-child { flex: none; margin-top: 2px; }
+.tk-tour-where b { display: block; font-weight: 800; }
+.tk-tour-qs { display: flex; flex-direction: column; gap: 6px; }
+.tk-tour-qs button { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; font-size: 16px; font-weight: 600; text-align: left; }
+.tk-tour-say { font-size: 17px; line-height: 1.45; margin: 0; }
+.tk-tour .tk-btns.one { grid-template-columns: 1fr; }
+.tk-tour-show { position: relative; }
+.tk-tour-eg { align-self: flex-start; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; color: var(--ink2); background: var(--card); border-radius: 999px; padding: 2px 9px; }
+/* What the tour is talking about, on the real screen: a soft pulse round it. */
+.tk-spot { position: relative; animation: tkspot 1.6s ease-in-out infinite; }
+@keyframes tkspot { 0%, 100% { box-shadow: 0 0 0 0 rgba(21, 23, 28, 0); } 50% { box-shadow: 0 0 0 6px rgba(21, 23, 28, 0.14); } }
+@media (prefers-reduced-motion: reduce) { .tk-spot, .tk-tour, .tk-tour-show > * { animation: none; } }

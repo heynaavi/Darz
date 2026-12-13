@@ -51,6 +51,8 @@ interface State {
   chats?: number[];
   /** What she told Darz about the app itself, kept so the team can read it. */
   feedback?: { at: number; text: string }[];
+  /** She has been through the short tour of how Darz works: its card stops being offered. */
+  toured?: boolean;
 }
 
 const KEY = 'darz.v1';
@@ -94,6 +96,8 @@ export const store = {
     emit();
   },
   /** A fresh chat: what came before stays, above it, when she scrolls up. */
+  /** The tour was seen to the end, or skipped. */
+  tourDone() { if (!state.toured) { state = { ...state, toured: true }; emit(); } },
   newChat() { state = { ...state, chats: [...(state.chats || []), Date.now()].slice(-200) }; emit(); },
   feedback(text: string) { state = { ...state, feedback: [...(state.feedback || []), { at: Date.now(), text: text.slice(0, 500) }].slice(-50) }; emit(); },
   /** Adds to the conversation. Only the last 800 lines are kept on the phone. */
@@ -153,7 +157,7 @@ export const store = {
   },
   /** Keeps a visit she left half done, so the home screen can offer to finish it. */
   setPending(p: Pending | undefined) { state = { ...state, pending: p }; emit(); },
-  reset() { state = { ...empty, slow: state.slow, lang: state.lang, voice: state.voice, added: state.added }; emit(); },
+  reset() { state = { ...empty, slow: state.slow, lang: state.lang, voice: state.voice, added: state.added, toured: state.toured }; emit(); },
 };
 
 export const useStore = () => useSyncExternalStore(store.subscribe, store.get);

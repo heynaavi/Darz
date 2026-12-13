@@ -53,6 +53,8 @@ export interface Out {
   /** She asked Darz to change language. */
   lang?: Lang;
   by: 'rules' | 'reader' | 'agent';
+  /** She asked how to use Darz: show the tour. */
+  tour?: boolean;
 }
 
 export interface IO {
@@ -356,6 +358,7 @@ function act(r: AgentReply, b: Out, l: Lang): Out {
       case 'absent': away(real(a.child), b, l); break;
       case 'refer': if (recOf(real(a.child))) refer(real(a.child), a.status, b, l); break;
       case 'feedback': store.feedback(a.text); break;
+      case 'tour': b.tour = true; break;
       case 'remove': {
         const c = kid(real(a.child));
         if (c && store.removeRecord(c.id)) {
