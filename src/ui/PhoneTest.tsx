@@ -18,7 +18,7 @@ type Line = { who: 'darz' | 'her' | 'claude'; text: string };
 const HARD = ['Sonu edai onbadhu kilo irunooru gram, uyaram enbadhu', 'రవి బరువు పదమూడు కిలోలు, ఎత్తు తొంభై నాలుగు', 'aamaam, adhu sari dhaan'];
 
 export function PhoneTest() {
-  const { online, reader } = usePhoneLine();
+  const { online, reader, still } = usePhoneLine();
   const ws = useRef<WebSocket | null>(null);
   const [on, setOn] = useState(false);
   const [log, setLog] = useState<Line[]>([]);
@@ -100,6 +100,22 @@ export function PhoneTest() {
   const stop = () => { queue.current = []; deaf(); speaking.current = false; cancelVoice(); ws.current?.close(); ws.current = null; setOn(false); setSpeechLang(store.get().lang); };
   useEffect(() => stop, []);
 
+  const readerLine = (
+    <div className="st"><i style={{ background: reader?.on ? (reader.error ? '#D99A00' : '#2E8B57') : '#9AA39C' }} />
+    <span>Second reader: {reader?.on
+      ? <>Claude on {reader.provider === 'bedrock' ? 'Amazon Bedrock' : 'the Claude API'} ({reader.model}){reader.error ? `. Last call failed: ${reader.error}` : '. Asked only when the rules cannot use a sentence; its reading goes back through the same checks and read-back.'}</>
+      : 'off (no key set). The rules work alone, and a sentence they cannot use falls back to a repeat, then the keypad.'}</span></div>
+  );
+
+  // The hosted site answers the reader but holds no phone line: no call buttons that would only fail.
+  if (online && still) {
+    return (
+      <div className="phonetest">
+        <p><small>Calls need the Darz phone server, which this hosted site does not run. Typed and spoken visits still go to the second reader.</small></p>
+        {readerLine}
+      </div>
+    );
+  }
   if (!online) {
     return <p><small>The phone line needs the Darz phone server. It runs with <code>docker compose up</code>, or <code>npm run server</code> beside <code>npm run dev</code>. The hosted demo has no server, so this part is off there.</small></p>;
   }
@@ -117,10 +133,7 @@ export function PhoneTest() {
           <span>{micNote || (!on ? 'Start a call, then answer Darz out loud after each line.' : hearing !== null ? (hearing ? `Listening: “${hearing}”` : 'Listening… speak now.') : 'Darz is speaking, or thinking.')}
             {on && hearing === null && !speaking.current && <> <button onClick={() => ws.current && void hear(ws.current)}>Speak now</button></>}</span></div>
       )}
-      <div className="st"><i style={{ background: reader?.on ? (reader.error ? '#D99A00' : '#2E8B57') : '#9AA39C' }} />
-        <span>Second reader: {reader?.on
-          ? <>Claude on {reader.provider === 'bedrock' ? 'Amazon Bedrock' : 'the Claude API'} ({reader.model}){reader.error ? `. Last call failed: ${reader.error}` : '. Asked only when the rules cannot use a sentence; its reading goes back through the same checks and read-back.'}</>
-          : 'off (no key set). The rules work alone, and a sentence they cannot use falls back to a repeat, then the keypad.'}</span></div>
+      {readerLine}
       {on && (
         <>
           {reader?.on && <div className="quick">{HARD.map((r) => <button key={r} onClick={() => send(r)} lang="hi">{r}</button>)}</div>}

@@ -12,6 +12,8 @@ export interface ReaderState { on: boolean; provider: 'bedrock' | 'anthropic' | 
 let calls: LiveCall[] = [];
 let reader: ReaderState | undefined;
 let online = false;
+/** True on a host that answers the reader but has no phone line (Vercel). */
+let still = false;
 const subs = new Set<() => void>();
 let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -26,10 +28,12 @@ async function poll() {
     calls = s.calls;
     online = true;
     // A host with no phone line (Vercel) has nothing new to say between visits: ask once a minute, not every 2 s.
-    if (s.still) wait = 60000;
+    still = !!s.still;
+    if (still) wait = 60000;
   } catch {
     calls = [];
     online = false;
+    still = false;
     reader = undefined;
     wait = 30000;
   }
@@ -45,7 +49,7 @@ export function usePhoneLine() {
     if (!timer) poll();
     return () => { subs.delete(f); };
   }, []);
-  return { calls, online, reader };
+  return { calls, online, reader, still };
 }
 
 /** Clears today's records on the Darz server too, so records made by phone do not come back after a reset. */
