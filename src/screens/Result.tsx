@@ -5,6 +5,7 @@ import { matchChild } from '../lib/match';
 import { parseUtterance } from '../lib/parse';
 import { fmt } from '../lib/numbers';
 import { store, useStore, today } from '../lib/store';
+import { dayOf } from '../lib/progress';
 import { T } from '../lib/lang';
 import { ZONES } from '../lib/zones';
 import { gainLine, resultLine } from '../lib/say';
@@ -142,6 +143,22 @@ export function Result({ childId, onNext, onDone, onVisit, setSink }: {
         </div>
       </div>
 
+      {(() => {
+        const day = dayOf(s);
+        return (
+          <div className="pad" data-in style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingBottom: 4 }}>
+            <span className="daystrip" style={{ gridTemplateColumns: `repeat(${ROSTER.length}, 1fr)` }} aria-hidden="true">
+              {ROSTER.map((c) => {
+                const r = s.records.find((x) => x.childId === c.id && x.date === today());
+                return <i key={c.id} className={!r && day.away.includes(c) ? 'away' : undefined} style={r ? { background: ZONES[r.zone].solid } : undefined} />;
+              })}
+            </span>
+            <span className="muted" style={{ fontSize: 14.5, fontWeight: 600 }}>
+              {day.done.length}/{ROSTER.length} {t('बच्चे हो गए')}{day.next ? ` · ${t('अगला बच्चा')}: ${nm(day.next)}` : ''}
+            </span>
+          </div>
+        );
+      })()}
       <div className="bottom" data-in style={{ position: 'relative', display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 12, paddingTop: 8 }}>
         <button className="btn brand" style={{ minHeight: 66, fontWeight: 800 }} onClick={onNext}>
           {mode === 'listening' ? <Orb size={30} mode="listening" loud={loud} /> : <Icon name="mic" size={22} color="#fff" weight={2.2} />}{t('अगला बच्चा')}

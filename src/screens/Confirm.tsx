@@ -102,7 +102,14 @@ export function Confirm({ draft, onYes, onCorrect, onFix, onCancel, setSink, rea
       </span>
       <span className="big">{fmt(value)}</span>
       <span className="unit">{unit}</span>
-      <span className="prev">{t('पिछले महीने')} {fmt(last)}</span>
+      <span className="prev" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+        {t('पिछले महीने')} {fmt(last)}
+        {Math.abs(value - last) >= 0.05 && (
+          <span className="pill" style={{ padding: '1px 7px', fontSize: 12.5, fontWeight: 700, background: value > last ? '#E4F3EA' : '#FBEFD9', color: value > last ? '#1E6B43' : '#8A5A00' }}>
+            {value > last ? '+' : '−'}{fmt(Math.round(Math.abs(value - last) * 10) / 10)}
+          </span>
+        )}
+      </span>
     </button>
   );
 

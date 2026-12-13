@@ -127,8 +127,19 @@ table.form td { padding: 11px 8px; border-bottom: 1px solid var(--line); font-we
 
 /* Round 3: one next child in front, a live card while a phone call records a visit. */
 .fab { width: 100%; }
-.hero { display: flex; flex-direction: column; gap: 12px; padding: 18px 18px 16px; text-align: left; width: 100%; box-shadow: 0 0 0 2px var(--brand-tint), var(--shadow); }
-.heroask { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-radius: 16px; background: var(--brand-tint); color: var(--brand-deep); font-size: 17px; font-weight: 700; }
+.hero { position: relative; overflow: hidden; flex-shrink: 0; display: flex; flex-direction: column; gap: 14px; padding: 20px 20px 18px; text-align: left; width: 100%;
+  background: var(--grad); color: #fff; box-shadow: 0 14px 34px rgba(42, 42, 122, 0.28), 0 2px 6px rgba(42, 42, 122, 0.18); }
+.hero::after { content: ''; position: absolute; right: -60px; top: -70px; width: 220px; height: 220px; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,0.16), rgba(255,255,255,0) 70%); pointer-events: none; }
+.hero .label { color: rgba(255, 255, 255, 0.72); letter-spacing: 0.02em; }
+.hero .sub { color: rgba(255, 255, 255, 0.78); }
+.hero .face-ring { display: inline-flex; flex-shrink: 0; border-radius: 50%; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.9), 0 6px 16px rgba(0, 0, 0, 0.18); }
+.heroask { display: flex; align-items: center; gap: 10px; padding: 13px 16px; border-radius: 16px; background: rgba(255, 255, 255, 0.14); color: #fff; font-size: 17px; font-weight: 700; backdrop-filter: blur(6px); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18); }
+/* The day as one strip: a segment per child, coloured by what happened. */
+.daystrip { display: grid; gap: 4px; }
+.daystrip i { display: block; height: 10px; border-radius: 3px; background: #ECE8DF; transition: background .4s ease; }
+.daystrip i.away { background: repeating-linear-gradient(135deg, #D9D5CC 0 3px, #ECE8DF 3px 6px); }
+.daystrip i.half { background: #fff; box-shadow: inset 0 0 0 2px #D99A00; }
+.resume { flex-shrink: 0; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 0 0 2px #F3DFAE, var(--shadow); }
 .live { display: flex; align-items: center; gap: 14px; padding: 14px 16px; }
 .livedot { width: 12px; height: 12px; border-radius: 50%; background: #2E8B57; box-shadow: 0 0 0 0 rgba(46, 139, 87, 0.5); animation: livepulse 1.6s ease-out infinite; flex: none; }
 @keyframes livepulse { 0% { box-shadow: 0 0 0 0 rgba(46, 139, 87, 0.5); } 100% { box-shadow: 0 0 0 12px rgba(46, 139, 87, 0); } }

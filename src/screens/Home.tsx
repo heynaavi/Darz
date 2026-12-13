@@ -56,8 +56,12 @@ export function Home({ toast, onSpeak, onChild, onDone, onProfile, onSummary, on
           <span className="muted" style={{ fontSize: 17 }}>{t('बच्चे हो गए')}</span>
           {away.length > 0 && <span className="muted" style={{ fontSize: 15, marginLeft: 'auto' }}>{away.length} {t('नहीं आए')}</span>}
         </span>
-        <span style={{ height: 8, borderRadius: 4, background: '#ECE8DF', overflow: 'hidden', display: 'block' }}>
-          <span style={{ display: 'block', height: 8, borderRadius: 4, background: 'var(--ink)', width: `${(done.length / ROSTER.length) * 100}%`, transition: 'width .5s cubic-bezier(.2,.8,.2,1)' }} />
+        <span className="daystrip" style={{ gridTemplateColumns: `repeat(${ROSTER.length}, 1fr)` }} aria-hidden="true">
+          {ROSTER.map((c) => {
+            const r = recs.find((x) => x.childId === c.id);
+            const cls = r ? undefined : away.includes(c) ? 'away' : pending?.childId === c.id ? 'half' : undefined;
+            return <i key={c.id} className={cls} style={r ? { background: ZONES[r.zone].solid } : undefined} />;
+          })}
         </span>
         {recs.length > 0 && (
           <span style={{ display: 'flex', gap: 16, fontSize: 14, fontWeight: 600, color: 'var(--ink2)', flexWrap: 'wrap' }}>
@@ -106,7 +110,7 @@ export function Home({ toast, onSpeak, onChild, onDone, onProfile, onSummary, on
           <button className="card hero press" data-in onClick={() => onChild(next)} aria-label={`${t('अगला बच्चा')}: ${nm(next)}. ${t('छूकर बोलिए')}`}>
             <span className="label">{owed.includes(next.id) ? t('आज रेफ़र करना है') : t('अगला बच्चा')}</span>
             <span style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-              <ChildFace id={next.id} sex={next.sex} size={64} />
+              <span className="face-ring"><ChildFace id={next.id} sex={next.sex} size={64} /></span>
               <span style={{ flex: 1 }}>
                 <span style={{ display: 'block', fontSize: 28, fontWeight: 800, lineHeight: 1.2 }}>{nm(next)}</span>
                 <span className="sub" style={{ display: 'block' }}>{ageL(next.ageMonths)} · {t('पिछली बार')} {fmt(next.last.weight)} {t('किलो')}, {fmt(next.last.height)} {t('सेमी')}</span>
@@ -117,7 +121,7 @@ export function Home({ toast, onSpeak, onChild, onDone, onProfile, onSummary, on
         )}
         {queue.length > 0 && (
           <div data-in style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <span className="label">{t('फिर')} · {queue.length}</span>
+            <span className="label">{t('बाकी')} · {queue.length}</span>
             {queue.map((c) => (
               <button key={c.id} className="rowcard" onClick={() => onChild(c)}>
                 <ChildFace id={c.id} sex={c.sex} size={42} />
