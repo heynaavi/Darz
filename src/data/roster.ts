@@ -34,6 +34,6 @@ export const ROSTER: Child[] = [
   { id: 'c12', nameHi: 'नेहा', nameEn: 'Neha', sex: 'F', ageMonths: 20, last: { weight: 9.0, height: 76.5 } },
 ];
 
-export const WORKER = { nameHi: 'सुनीता देवी', callHi: 'सुनीता दीदी', callEn: 'Sunita', centreHi: 'रामपुर 2' };
+export const WORKER = { nameHi: 'सुनीता देवी', callHi: 'सुनीता दीदी', callEn: 'Sunita', centreHi: 'रामपुर 2', centreEn: 'Rampur 2' };
 
 export const childById = (id: string) => ROSTER.find((c) => c.id === id)!;

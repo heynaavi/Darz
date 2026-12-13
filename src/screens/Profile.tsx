@@ -3,7 +3,8 @@ import { ROSTER, WORKER } from '../data/roster';
 import { store, useStore, todays } from '../lib/store';
 import { LANGS, T } from '../lib/lang';
 import { ZONES } from '../lib/zones';
-import { speak, cancelVoice, newToken, canListen, hasHindiVoice, setSlow, setSpeechLang, setVoiceChoice, voicesFor, voiceFor, onVoices } from '../lib/speech';
+import { speak, cancelVoice, newToken, canListen, hasHindiVoice, setSlow, setSpeechLang, setVoiceChoice, voicesFor, voiceFor, onVoices, cloudVoiceFor, onCloudVoice, DARZ_VOICE } from '../lib/speech';
+import { dayOf } from '../lib/progress';
 import { Icon, WorkerFace, useScreenIn } from '../ui/bits';
 import { t } from '../lib/tx';
 import { useInstall } from '../lib/app';
@@ -17,7 +18,21 @@ export function Profile({ onBack }: { onBack(): void }) {
   // The device's voices for the chosen language, best first. The list arrives late in Chrome, so listen for it.
   const [, voicesCame] = useState(0);
   useEffect(() => onVoices(() => voicesCame((n) => n + 1)), []);
-  const voiceList = voicesFor(s.lang);
+  useEffect(() => onCloudVoice(() => voicesCame((n) => n + 1)), []);
+  const day = dayOf(s);
+  // The voices she can choose from: the natural one first (when the server has it), then the phone's own, each once.
+  const cloudOk = cloudVoiceFor(s.lang);
+  const options = [
+    ...(cloudOk ? [{ id: DARZ_VOICE, name: s.lang === 'en' ? 'Kajal' : 'काजल', sub: t('सबसे साफ़ · इंटरनेट से') }] : []),
+    ...voicesFor(s.lang).slice(0, 4).map((v) => ({ id: v.name, name: v.name, sub: t('फ़ोन की आवाज़ · बिना इंटरनेट') })),
+  ];
+  const saved = s.voice[s.lang];
+  const current = saved && options.some((o) => o.id === saved) ? saved : cloudOk ? DARZ_VOICE : voiceFor(s.lang)?.name;
+  const pick = (id: string) => {
+    store.setVoice(s.lang, id);
+    setVoiceChoice({ ...s.voice, [s.lang]: id });
+    say(T[s.lang].voiceCheck(s.lang === 'en' ? WORKER.callEn : WORKER.callHi));
+  };
   const say = (t: string) => { cancelVoice(); newToken(); return speak(t); };
   const app = useInstall();
 
@@ -28,9 +43,11 @@ export function Profile({ onBack }: { onBack(): void }) {
       </div>
       <div className="scroll" style={{ paddingBottom: 20 }}>
         <div className="pad" data-in style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
-          <span style={{ borderRadius: '50%', boxShadow: '0 0 0 4px #fff, 0 10px 24px rgba(42,42,122,.18)', display: 'block' }}><WorkerFace size={92} /></span>
-          <h1 style={{ marginTop: 12, fontSize: 28, fontWeight: 800, lineHeight: 1.25 }}>{WORKER.nameHi}</h1>
-          <span className="muted" style={{ fontSize: 16 }}>{t('आंगनवाड़ी कार्यकर्ता')} · {t('केंद्र')} {WORKER.centreHi}</span>
+          <span style={{ borderRadius: '50%', boxShadow: '0 0 0 4px #fff, 0 10px 24px rgba(42,42,122,.18)', display: 'block', marginTop: 14 }}><WorkerFace size={88} /></span>
+          <h1 style={{ marginTop: 14, fontSize: 28, fontWeight: 800, lineHeight: 1.25 }}>{WORKER.nameHi}</h1>
+          <span className="muted" style={{ fontSize: 15.5, textAlign: 'center' }}>
+            {t('आंगनवाड़ी कार्यकर्ता')} · <span style={{ whiteSpace: 'nowrap' }}>{t('केंद्र')} {s.lang === 'en' ? WORKER.centreEn : WORKER.centreHi}</span>
+          </span>
         </div>
 
         <div className="card" data-in style={{ margin: '18px 22px 0', padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -40,10 +57,13 @@ export function Profile({ onBack }: { onBack(): void }) {
             <span style={{ fontSize: 20, fontWeight: 600, color: 'var(--ink3)' }}>/ {ROSTER.length}</span>
             <span className="muted" style={{ fontSize: 16 }}>{t('बच्चे तौले')}</span>
           </span>
-          <span style={{ height: 8, borderRadius: 4, background: '#ECE8DF', overflow: 'hidden', display: 'block' }}>
-            <span style={{ display: 'block', height: 8, borderRadius: 4, background: 'var(--ink)', width: `${(recs.length / ROSTER.length) * 100}%` }} />
+          <span className="daystrip" style={{ gridTemplateColumns: `repeat(${ROSTER.length}, 1fr)` }} aria-hidden="true">
+            {ROSTER.map((c) => {
+              const r = recs.find((x) => x.childId === c.id);
+              return <i key={c.id} className={!r && day.away.includes(c) ? 'away' : undefined} style={r ? { background: ZONES[r.zone].solid } : undefined} />;
+            })}
           </span>
-          <span style={{ display: 'flex', gap: 16, fontSize: 14, fontWeight: 600, color: 'var(--ink2)' }}>
+          <span style={{ display: 'flex', flexWrap: 'wrap', columnGap: 16, rowGap: 6, fontSize: 14, fontWeight: 600, color: 'var(--ink2)' }}>
             {(['green', 'yellow', 'red'] as const).map((z) => <span key={z} style={{ display: 'flex', alignItems: 'center', gap: 6 }}><i className="dot" style={{ background: ZONES[z].solid }} />{n(z)} {t(ZONES[z].label)}</span>)}
           </span>
         </div>
@@ -57,16 +77,27 @@ export function Profile({ onBack }: { onBack(): void }) {
                   onClick={() => { store.setLang(l.id); setSpeechLang(l.id); say(T[l.id].voiceCheck(l.id === 'en' ? WORKER.callEn : WORKER.callHi)); }}>{l.label}</button>
               ))}
             </div>
-            {voiceList.length > 1 && (
-              <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 15, fontWeight: 600 }}>
-                <span className="muted">{t('आवाज़')}</span>
-                <select value={voiceFor(s.lang)?.name ?? ''} style={{ flex: 1, minHeight: 44, borderRadius: 12, border: '1px solid var(--line, #E3DED3)', background: '#fff', padding: '0 10px', fontSize: 15, fontFamily: 'inherit' }}
-                  onChange={(e) => { const voice = { ...s.voice, [s.lang]: e.target.value }; store.setVoice(s.lang, e.target.value); setVoiceChoice(voice); say(T[s.lang].voiceCheck(s.lang === 'en' ? WORKER.callEn : WORKER.callHi)); }}>
-                  {voiceList.map((v) => <option key={v.name} value={v.name}>{v.name}</option>)}
-                </select>
-              </label>
-            )}
           </div>
+          {options.length > 0 && (
+            <>
+              <div className="hr" />
+              <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <span style={{ fontSize: 16, fontWeight: 700 }}>{t('दर्ज की आवाज़')}</span>
+                <div className="voices" role="radiogroup">
+                  {options.map((o) => (
+                    <button key={o.id} role="radio" aria-checked={current === o.id} className="voice press" onClick={() => pick(o.id)}>
+                      <span className="tick" aria-hidden="true" />
+                      <span style={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
+                        <span style={{ display: 'block', fontSize: 16.5, fontWeight: 700 }}>{o.name}</span>
+                        <span className="sub" style={{ display: 'block' }}>{o.sub}</span>
+                      </span>
+                      <Icon name="speaker" size={20} color="var(--brand)" weight={2} />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
           <div className="hr" />
           <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
             <span style={{ fontSize: 16, fontWeight: 700 }}>{t('दर्ज कितनी तेज़ बोले')}</span>

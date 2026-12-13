@@ -138,13 +138,18 @@ export const hasHindiVoice = () => voices.some((v) => /^hi([-_]|$)/i.test(v.lang
 // A device often has several voices for one language, and the first one listed is usually the flattest
 // (on a Mac, the small system voice comes before Google's). Rank them so the most natural one speaks.
 const QUALITY: [RegExp, number][] = [[/natural|neural|online/i, 5], [/google/i, 4], [/siri|premium/i, 3], [/enhanced/i, 2]];
-const quality = (v: SpeechSynthesisVoice) => QUALITY.find(([re]) => re.test(v.name))?.[1] ?? (v.localService ? 0 : 1);
+// iPhones list one voice several times (compact, enhanced, premium) under the same name; the variant is in voiceURI.
+const quality = (v: SpeechSynthesisVoice) => QUALITY.find(([re]) => re.test(`${v.name} ${v.voiceURI}`))?.[1] ?? (v.localService ? 0 : 1);
 const HOME: Record<Lang, RegExp[]> = { hi: [/^hi([-_]|$)/i], mr: [/^mr([-_]|$)/i, /^hi([-_]|$)/i], en: [/^en[-_]IN$/i, /^en([-_]|$)/i] };
 /** The voices this device has for a language, best first. Marathi falls back to Hindi voices (same script), English to any English. */
 export function voicesFor(l: Lang): SpeechSynthesisVoice[] {
   for (const re of HOME[l]) {
     const found = voices.filter((v) => re.test(v.lang));
-    if (found.length) return found.map((v, i) => ({ v, i })).sort((a, b) => quality(b.v) - quality(a.v) || a.i - b.i).map((x) => x.v);
+    if (found.length) {
+      const best = found.map((v, i) => ({ v, i })).sort((a, b) => quality(b.v) - quality(a.v) || a.i - b.i).map((x) => x.v);
+      // One entry per name: the best variant of each.
+      return best.filter((v, i) => best.findIndex((w) => w.name === v.name) === i);
+    }
   }
   return [];
 }
@@ -184,8 +189,17 @@ export function forVoice(text: string): string {
 // The server says whether it has one (see phone.ts). Lines are fetched as MP3 and kept, so a line said
 // twice ("ठीक है?", "अगला बच्चा, या बस?") plays at once the second time. Any failure: the phone's voice.
 let cloud = false;
-export const setCloudVoice = (on: boolean) => { cloud = on; };
+const cloudSubs = new Set<() => void>();
+export const setCloudVoice = (on: boolean) => { if (on !== cloud) { cloud = on; cloudSubs.forEach((f) => f()); } };
 const CLOUD_LANGS: Lang[] = ['hi', 'en'];
+/** The name a saved choice uses for the natural voice. */
+export const DARZ_VOICE = 'darz';
+/** Whether the natural voice can speak this language right now. */
+export const cloudVoiceFor = (l: Lang) => cloud && CLOUD_LANGS.includes(l);
+/** Calls back when the natural voice comes or goes. */
+export const onCloudVoice = (fn: () => void) => { cloudSubs.add(fn); return () => { cloudSubs.delete(fn); }; };
+// The natural voice speaks unless she picked one of the phone's voices for this language.
+const useCloud = () => cloudVoiceFor(speechLang) && (!chosen[speechLang] || chosen[speechLang] === DARZ_VOICE);
 const clips = new Map<string, Promise<string | null>>();
 let player: HTMLAudioElement | null = null;
 let stopPlaying: (() => void) | null = null;
@@ -213,7 +227,7 @@ function clip(text: string): Promise<string | null> {
 }
 /** Fetches lines that are about to be said, together, so a read-back plays without gaps. */
 export function prefetchVoice(lines: string[]) {
-  if (!cloud || !CLOUD_LANGS.includes(speechLang)) return;
+  if (!useCloud()) return;
   for (const l of lines) if (l) clip(speechLang === 'en' ? l : forVoice(l));
 }
 function play(url: string): Promise<boolean> {
@@ -242,7 +256,7 @@ if (typeof window !== 'undefined') {
 /** Says one line and resolves when it has finished (or when it clearly never will). */
 export async function speak(text: string): Promise<void> {
   if (!text) return;
-  if (cloud && CLOUD_LANGS.includes(speechLang)) {
+  if (useCloud()) {
     const at = token;
     const url = await clip(speechLang === 'en' ? text : forVoice(text));
     if (at !== token) return;

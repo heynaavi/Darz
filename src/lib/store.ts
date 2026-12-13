@@ -25,18 +25,20 @@ export interface Pending { childId: string; weight?: number; height?: number; no
 
 interface State {
   records: Rec[]; slow: boolean; lang: Lang; voice: Partial<Record<Lang, string>>;
+  /** 2 from the natural voice on: choices saved before it was offered are dropped once, so it becomes the default. */
+  voiceV?: number;
   /** Children she said did not come, by day. */
   away: { childId: string; date: string }[];
   pending?: Pending;
 }
 
 const KEY = 'darz.v1';
-const empty: State = { records: [], slow: true, lang: 'hi', voice: {}, away: [] };
+const empty: State = { records: [], slow: true, lang: 'hi', voice: {}, voiceV: 2, away: [] };
 
 function read(): State {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) { const s = { ...empty, ...JSON.parse(raw) }; if (!Array.isArray(s.away)) s.away = []; return isLang(s.lang) ? s : { ...s, lang: 'hi' }; }
+    if (raw) { const saved = JSON.parse(raw); const s = { ...empty, ...saved }; if (!Array.isArray(s.away)) s.away = []; if (saved.voiceV !== 2) s.voice = {}; return isLang(s.lang) ? s : { ...s, lang: 'hi' }; }
   } catch { /* private mode or bad data: start clean */ }
   return empty;
 }
