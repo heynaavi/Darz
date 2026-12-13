@@ -1,4 +1,5 @@
-// Speech in and speech out. Listening: Chrome's speech recognition (needs internet).
+// Speech in and speech out. Listening: Deepgram through the Darz server when it is on (a short recording,
+// ended when she stops talking), else the phone's own speech recognition (both need internet).
 // Speaking: a natural voice from the Darz server when it has one (Amazon Polly), else the phone's own voice.
 
 import { localeOf, type Lang } from './lang';
@@ -26,7 +27,13 @@ export function hush() {
 }
 
 const SR = (): any => (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-export const canListen = () => typeof window !== 'undefined' && !!SR();
+const canRecord = () => typeof window !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof (window as any).MediaRecorder !== 'undefined';
+export const canListen = () => typeof window !== 'undefined' && (!!SR() || (ears && canRecord()));
+
+// Deepgram's ears, on when the server says it has them. A failed clip turns them off for the rest of the visit.
+let ears = false;
+export const setCloudEars = (on: boolean) => { ears = on; };
+export const cloudEars = () => ears && canRecord();
 export const canSpeak = () => typeof window !== 'undefined' && 'speechSynthesis' in window;
 
 export type ListenError = 'denied' | 'no-mic' | 'no-speech' | 'network' | 'other';
@@ -45,7 +52,12 @@ let lastGuesses: string[] = [];
 /** The recogniser's other guesses for the last thing heard, for the second reader. Read once. */
 export const takeGuesses = (): string[] => { const g = lastGuesses; lastGuesses = []; return g; };
 
-export function listen(onInterim: (t: string) => void, onSound?: (on: boolean) => void, maxMs = 20000, choose?: Chooser): ListenHandle {
+/**
+ * Listen once. `onWait` is called when she has finished and the words are being worked out
+ * (only with Deepgram, where that takes about a second).
+ */
+export function listen(onInterim: (t: string) => void, onSound?: (on: boolean) => void, maxMs = 20000, choose?: Chooser, onWait?: () => void): ListenHandle {
+  if (cloudEars()) return listenCloud(onInterim, onSound, maxMs, onWait);
   const Ctor = SR();
   if (!Ctor) return { done: Promise.resolve({ text: '', error: 'other', code: 'unsupported' }), stop() {} };
   let rec: any = null;
@@ -130,6 +142,134 @@ export function listen(onInterim: (t: string) => void, onSound?: (on: boolean) =
     run();
   });
   return { done, stop: () => { stopped = true; try { rec?.stop(); } catch { /* ended */ } } };
+}
+
+/** The audio context shared by the tones and the listener, so it is already unlocked by her first tap. */
+function audio(): AudioContext | null {
+  const AC = (window as any).AudioContext || (window as any).webkitAudioContext;
+  if (!AC) return null;
+  ctx = ctx || new AC();
+  if (ctx!.state === 'suspended') ctx!.resume().catch(() => undefined);
+  return ctx;
+}
+
+const RECORD_TYPES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+
+/**
+ * Record one reply and have Deepgram hear it. The recording ends on its own when she stops
+ * talking (1.3 s of quiet after speech), when nothing is said for 7 s, or at maxMs.
+ */
+function listenCloud(onInterim: (t: string) => void, onSound?: (on: boolean) => void, maxMs = 20000, onWait?: () => void): ListenHandle {
+  const began = Date.now();
+  let end: (upload: boolean) => void = () => undefined;
+  let quit = false;
+  const handle = { abort: () => { quit = true; end(false); }, stop: () => end(true) };
+  currentRec = handle;
+
+  const done = new Promise<ListenResult>((resolve) => {
+    let settled = false;
+    let stream: MediaStream | null = null;
+    let src: MediaStreamAudioSourceNode | null = null;
+    let tick = 0;
+    let cap = 0;
+    const cleanup = () => {
+      window.clearInterval(tick);
+      window.clearTimeout(cap);
+      try { src?.disconnect(); } catch { /* gone */ }
+      stream?.getTracks().forEach((t) => t.stop());
+      onSound?.(false);
+      if (currentRec === handle) currentRec = null;
+    };
+    const finish = (r: ListenResult) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      report({ ok: !!r.text, code: r.code, ms: Date.now() - began, online: navigator.onLine });
+      resolve(r);
+    };
+
+    (async () => {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+      } catch (e) {
+        const n = (e as Error).name;
+        return finish({ text: '', error: n === 'NotAllowedError' || n === 'SecurityError' ? 'denied' : 'no-mic', code: n });
+      }
+      if (quit) return finish({ text: '', code: 'aborted' });
+
+      const MR = (window as any).MediaRecorder;
+      const type = RECORD_TYPES.find((t) => MR.isTypeSupported?.(t));
+      let rec: MediaRecorder;
+      try { rec = new MR(stream, type ? { mimeType: type } : undefined); } catch { return finish({ text: '', error: 'no-mic', code: 'recorder' }); }
+      const chunks: Blob[] = [];
+      rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+
+      // Is she talking? Loudness against a noise floor that follows the room.
+      const c = audio();
+      const an = c?.createAnalyser();
+      const buf = new Float32Array(1024);
+      if (c && an) { an.fftSize = 1024; src = c.createMediaStreamSource(stream); src.connect(an); }
+      let noise = 0.008;
+      let voiced = 0;
+      let spoke = false;
+      let lastVoice = 0;
+      let loud = false;
+
+      let uploading = false;
+      end = (upload: boolean) => {
+        if (uploading || settled) return;
+        uploading = true;
+        window.clearInterval(tick);
+        rec.onstop = async () => {
+          if (!upload || quit) return finish({ text: '', code: 'aborted' });
+          if (!spoke) return finish({ text: '', error: 'no-speech', code: 'no-speech' });
+          onSound?.(false);
+          onWait?.();
+          const blob = new Blob(chunks, { type: rec.mimeType || type || 'audio/webm' });
+          try {
+            const r = await fetch(`/api/hear?lang=${speechLang}`, { method: 'POST', body: blob, headers: { 'Content-Type': blob.type.split(';')[0] }, signal: AbortSignal.timeout(12000) });
+            if (quit) return finish({ text: '', code: 'aborted' });
+            if (r.status !== 200) { ears = false; return finish({ text: '', error: 'no-speech', code: `hear-${r.status}` }); }
+            const { text } = (await r.json()) as { text: string };
+            lastGuesses = [];
+            if (text) onInterim(text);
+            finish(text ? { text, code: 'deepgram' } : { text: '', error: 'no-speech', code: 'deepgram-empty' });
+          } catch {
+            ears = false;
+            finish({ text: '', error: navigator.onLine ? 'no-speech' : 'network', code: 'hear-failed' });
+          }
+        };
+        try { rec.state !== 'inactive' ? rec.stop() : rec.onstop?.(new Event('stop')); } catch { finish({ text: '', code: 'recorder' }); }
+      };
+
+      try { rec.start(250); } catch { return finish({ text: '', error: 'no-mic', code: 'recorder' }); }
+      const t0 = Date.now();
+      cap = window.setTimeout(() => end(true), maxMs);
+      tick = window.setInterval(() => {
+        const now = Date.now();
+        if (!an) { if (now - t0 > 6000) { spoke = true; end(true); } return; }
+        an.getFloatTimeDomainData(buf);
+        let sum = 0;
+        for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+        const rms = Math.sqrt(sum / buf.length);
+        if (now - t0 < 250) return; // the start tone's tail
+        const talking = rms > Math.max(0.02, noise * 3);
+        if (talking) {
+          voiced++;
+          lastVoice = now;
+          if (voiced >= 3) spoke = true;
+          if (!loud) { loud = true; onSound?.(true); }
+        } else {
+          voiced = 0;
+          if (rms < noise * 3) noise = noise * 0.9 + rms * 0.1;
+          if (loud && now - lastVoice > 300) { loud = false; onSound?.(false); }
+        }
+        if (spoke && now - lastVoice > 1300) end(true);
+        else if (!spoke && now - t0 > 7000) end(true);
+      }, 50);
+    })();
+  });
+  return { done, stop: () => handle.stop() };
 }
 
 /** A short pause, used so the microphone does not open on top of our own start tone. */
@@ -298,10 +438,8 @@ let ctx: AudioContext | null = null;
 /** Short tones so she knows the state without looking: listening started, stopped, saved, problem. */
 export function beep(kind: 'start' | 'stop' | 'ok' | 'warn') {
   try {
-    const AC = (window as any).AudioContext || (window as any).webkitAudioContext;
-    if (!AC) return;
-    ctx = ctx || new AC();
-    const c = ctx!;
+    const c = audio();
+    if (!c) return;
     const notes = { start: [660, 880], stop: [660, 520], ok: [660, 990], warn: [330, 280] }[kind];
     notes.forEach((f, i) => {
       const o = c.createOscillator();

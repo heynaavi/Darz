@@ -7,6 +7,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { reader } from './claude';
 import { voice } from './voice';
+import { hear, MAX_CLIP } from './hear';
 import { understood, contextFor, canonical } from '../src/lib/reader';
 import type { View } from '../src/types';
 
@@ -20,6 +21,7 @@ const json = (res: ServerResponse, code: number, body: unknown) => {
 };
 const state = () => ({ on: reader.on, provider: reader.provider, model: reader.model, error: reader.error() });
 const voiceState = () => ({ on: voice.on, error: voice.error() });
+const hearState = () => ({ on: hear.on, error: hear.error() });
 
 // The site is public and every reading is paid for, so each warm instance answers at most 40 a minute.
 const reads: number[] = [];
@@ -40,12 +42,12 @@ async function bodyOf(req: Req): Promise<Record<string, unknown>> {
 }
 
 export function health(_req: Req, res: ServerResponse) {
-  json(res, 200, { ok: true, phone: false, token: false, host: 'vercel', reader: state(), voice: voiceState() });
+  json(res, 200, { ok: true, phone: false, token: false, host: 'vercel', reader: state(), voice: voiceState(), hear: hearState() });
 }
 
 /** What the app polls. There is no phone line on Vercel, so no shared records and no live calls: only the reader's state. */
 export function status(_req: Req, res: ServerResponse) {
-  json(res, 200, { records: [], calls: [], still: true, reader: state(), voice: voiceState() });
+  json(res, 200, { records: [], calls: [], still: true, reader: state(), voice: voiceState(), hear: hearState() });
 }
 
 /** A short list of short strings from the request, whatever was sent. */
@@ -75,4 +77,16 @@ export async function speakLine(req: Req, res: ServerResponse) {
   res.setHeader('Content-Type', 'audio/mpeg');
   res.setHeader('Cache-Control', 'no-store');
   res.end(Buffer.from(audio));
+}
+
+/** What she said, from a short recording (?lang=hi). 204 when Deepgram is off or failed: the app then uses the phone's recogniser. */
+export async function hearClip(req: Req, res: ServerResponse) {
+  if (req.method !== 'POST') return json(res, 405, { error: 'POST a recording' });
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const c of req) { size += (c as Buffer).length; if (size > MAX_CLIP) return json(res, 413, { error: 'too long' }); chunks.push(c as Buffer); }
+  const lang = new URL(req.url || '/', 'http://x').searchParams.get('lang') || 'hi';
+  const out = await hear.clip(Buffer.concat(chunks), String(req.headers['content-type'] || ''), lang);
+  if (!out) { res.statusCode = 204; res.setHeader('X-Darz-Hear', hear.on ? 'failed' : 'off'); return res.end(); }
+  json(res, 200, out);
 }

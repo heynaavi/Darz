@@ -13,6 +13,7 @@ import { ROSTER } from '../src/data/roster';
 import type { Rec } from '../src/lib/store';
 import { reader } from './claude';
 import { voice as tts } from './voice';
+import { hear, MAX_CLIP } from './hear';
 import { understood, contextFor, canonical } from '../src/lib/reader';
 import type { View } from '../src/types';
 import { isLang, localeOf, type Lang } from '../src/lib/lang';
@@ -219,7 +220,18 @@ const server = createServer(async (req, res) => {
     if (req.method === 'OPTIONS') return send(res, 204, '');
     const readerState = { on: reader.on, provider: reader.provider, model: reader.model, error: reader.error() };
     const voiceState = { on: tts.on, error: tts.error() };
-    if (path === '/api/health') return send(res, 200, JSON.stringify({ ok: true, phone: !!PUBLIC_URL, token: !!voiceToken(), reader: readerState, voice: voiceState }));
+    const hearState = { on: hear.on, error: hear.error() };
+    if (path === '/api/health') return send(res, 200, JSON.stringify({ ok: true, phone: !!PUBLIC_URL, token: !!voiceToken(), reader: readerState, voice: voiceState, hear: hearState }));
+    // What she said, from a short recording. 204 when Deepgram is off or failed: the app then uses the phone's recogniser.
+    if (path === '/api/hear' && req.method === 'POST') {
+      const chunks: Buffer[] = [];
+      let size = 0;
+      for await (const c of req) { size += (c as Buffer).length; if (size > MAX_CLIP) return send(res, 413, JSON.stringify({ error: 'too long' })); chunks.push(c as Buffer); }
+      const lang = new URL(req.url || '/', 'http://x').searchParams.get('lang') || 'hi';
+      const out = await hear.clip(Buffer.concat(chunks), String(req.headers['content-type'] || ''), lang);
+      if (!out) { res.writeHead(204, { 'X-Darz-Hear': hear.on ? 'failed' : 'off' }); return res.end(); }
+      return send(res, 200, JSON.stringify(out));
+    }
     // A spoken line in the natural voice, for the app. 204 when it is off: the app then uses the phone's own voice.
     if (path === '/api/speak' && req.method === 'POST') {
       let body: { text?: string; lang?: string; slow?: boolean };
@@ -252,7 +264,7 @@ const server = createServer(async (req, res) => {
     }
     if (path === '/api/state') {
       const calls = [...live.values()].filter((l) => Date.now() - l.at < 5 * 60_000);
-      return send(res, 200, JSON.stringify({ records: store.todays(), calls, reader: readerState, voice: voiceState }));
+      return send(res, 200, JSON.stringify({ records: store.todays(), calls, reader: readerState, voice: voiceState, hear: hearState }));
     }
     if (path === '/api/token') {
       const t = voiceToken();

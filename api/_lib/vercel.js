@@ -3,11 +3,11 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import { PollyClient, SynthesizeSpeechCommand } from "@aws-sdk/client-polly";
 // server/claude.ts
-var env$1 = process.env;
-var TIMEOUT_MS = Number(env$1.DARZ_CLAUDE_TIMEOUT_MS || 6e3);
-var provider = env$1.DARZ_CLAUDE === "off" ? null : env$1.AWS_BEARER_TOKEN_BEDROCK || env$1.AWS_ACCESS_KEY_ID || env$1.AWS_PROFILE ? "bedrock" : env$1.ANTHROPIC_API_KEY ? "anthropic" : null;
-var REGION$1 = env$1.AWS_REGION || env$1.AWS_DEFAULT_REGION || "us-east-1";
-var MODEL = env$1.DARZ_CLAUDE_MODEL || (provider === "bedrock" ? "anthropic.claude-opus-5-5" : "claude-opus-5-5");
+var env$2 = process.env;
+var TIMEOUT_MS = Number(env$2.DARZ_CLAUDE_TIMEOUT_MS || 6e3);
+var provider = env$2.DARZ_CLAUDE === "off" ? null : env$2.AWS_BEARER_TOKEN_BEDROCK || env$2.AWS_ACCESS_KEY_ID || env$2.AWS_PROFILE ? "bedrock" : env$2.ANTHROPIC_API_KEY ? "anthropic" : null;
+var REGION$1 = env$2.AWS_REGION || env$2.AWS_DEFAULT_REGION || "us-east-1";
+var MODEL = env$2.DARZ_CLAUDE_MODEL || (provider === "bedrock" ? "anthropic.claude-opus-5-5" : "claude-opus-5-5");
 var RUNTIME = provider === "bedrock" && (/^(us|eu|apac|jp|au|global)\./.test(MODEL) || /:\d+$/.test(MODEL));
 var TAKES_EFFORT = !/(haiku-4-5|sonnet-4-5|opus-4-1|opus-4-5)/.test(MODEL);
 var Schema = z.object({
@@ -54,7 +54,7 @@ Rules that matter more than being helpful:
 
 Fill "working" first, briefly: the language you think it is, then each number word she used with its value, one by one (for example: Tamil; onbadhu = 9; irunooru = 200 (grams); enbadhu = 80). Compound words count as one number: work out tens and units separately. If you do not know a number word for certain, write "unknown" for it and leave that field null. A missing number is fine, because Darz will ask her for it. A wrong number is not.`;
 var client$1;
-var lastError$1 = "";
+var lastError$2 = "";
 async function getClient() {
 	if (client$1 !== void 0) return client$1;
 	try {
@@ -64,8 +64,8 @@ async function getClient() {
 		} else if (provider === "anthropic") client$1 = new Anthropic();
 		else client$1 = null;
 	} catch (e) {
-		lastError$1 = `could not start the ${provider} client: ${e.message}`;
-		console.error("second reader:", lastError$1);
+		lastError$2 = `could not start the ${provider} client: ${e.message}`;
+		console.error("second reader:", lastError$2);
 		client$1 = null;
 	}
 	return client$1;
@@ -94,7 +94,7 @@ var reader = {
 	provider,
 	model: provider ? MODEL : null,
 	/** Why the last call failed, for the status line in the evaluator panel. Empty when the last call worked. */
-	error: () => lastError$1,
+	error: () => lastError$2,
 	/** Claude's reading of one sentence, or null when it is off, slow, unsure or failing. Never throws. */
 	async read(ctx) {
 		const c = await getClient();
@@ -118,27 +118,27 @@ var reader = {
 				maxRetries: 0
 			});
 			if (res.stop_reason !== "end_turn" || !res.parsed_output) return null;
-			lastError$1 = "";
+			lastError$2 = "";
 			console.log(`second reader: ${Date.now() - started} ms, ${res.parsed_output.intent}`);
 			return res.parsed_output;
 		} catch (e) {
-			if (e instanceof Anthropic.AuthenticationError) lastError$1 = "the key was rejected";
-			else if (e instanceof Anthropic.PermissionDeniedError) lastError$1 = `this account has no access to ${MODEL}`;
-			else if (e instanceof Anthropic.NotFoundError) lastError$1 = `model ${MODEL} was not found in ${provider === "bedrock" ? REGION$1 : "this account"}`;
-			else if (e instanceof Anthropic.RateLimitError) lastError$1 = "rate limited";
-			else if (e instanceof Anthropic.APIConnectionTimeoutError) lastError$1 = `no answer within ${TIMEOUT_MS} ms`;
-			else if (e instanceof Anthropic.APIConnectionError) lastError$1 = "could not reach the service";
-			else if (e instanceof Anthropic.APIError) lastError$1 = `error ${e.status}: ${e.message}`;
-			else lastError$1 = e.message;
-			console.error("second reader:", lastError$1);
+			if (e instanceof Anthropic.AuthenticationError) lastError$2 = "the key was rejected";
+			else if (e instanceof Anthropic.PermissionDeniedError) lastError$2 = `this account has no access to ${MODEL}`;
+			else if (e instanceof Anthropic.NotFoundError) lastError$2 = `model ${MODEL} was not found in ${provider === "bedrock" ? REGION$1 : "this account"}`;
+			else if (e instanceof Anthropic.RateLimitError) lastError$2 = "rate limited";
+			else if (e instanceof Anthropic.APIConnectionTimeoutError) lastError$2 = `no answer within ${TIMEOUT_MS} ms`;
+			else if (e instanceof Anthropic.APIConnectionError) lastError$2 = "could not reach the service";
+			else if (e instanceof Anthropic.APIError) lastError$2 = `error ${e.status}: ${e.message}`;
+			else lastError$2 = e.message;
+			console.error("second reader:", lastError$2);
 			return null;
 		}
 	}
 };
 // server/voice.ts
-var env = process.env;
-var REGION = env.AWS_REGION || env.AWS_DEFAULT_REGION || "us-east-1";
-var configured = env.DARZ_VOICE !== "off" && !!(env.AWS_ACCESS_KEY_ID || env.AWS_PROFILE);
+var env$1 = process.env;
+var REGION = env$1.AWS_REGION || env$1.AWS_DEFAULT_REGION || "us-east-1";
+var configured$1 = env$1.DARZ_VOICE !== "off" && !!(env$1.AWS_ACCESS_KEY_ID || env$1.AWS_PROFILE);
 var VOICES = {
 	hi: {
 		VoiceId: "Kajal",
@@ -150,35 +150,35 @@ var VOICES = {
 	}
 };
 var client = null;
-var refused = false;
-var lastError = "";
+var refused$1 = false;
+var lastError$1 = "";
 var lastKind = "";
 var esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-var calls = [];
-var allow = () => {
+var calls$1 = [];
+var allow$1 = () => {
 	const now = Date.now();
-	while (calls.length && now - calls[0] > 6e4) calls.shift();
-	if (calls.length >= 120) return false;
-	calls.push(now);
+	while (calls$1.length && now - calls$1[0] > 6e4) calls$1.shift();
+	if (calls$1.length >= 120) return false;
+	calls$1.push(now);
 	return true;
 };
 var voice = {
 	get on() {
-		return configured && !refused;
+		return configured$1 && !refused$1;
 	},
-	error: () => lastError,
+	error: () => lastError$1,
 	/** Only the kind of the last failure ("AccessDeniedException"), safe to show anyone. */
 	kind: () => lastKind,
 	speaks: (lang) => lang in VOICES,
 	/** One line as MP3, or null (off, refused, too many, slow). Never throws. */
 	async speak(text, lang, slow) {
-		if (!voice.on || !VOICES[lang] || !text.trim() || !allow()) return null;
+		if (!voice.on || !VOICES[lang] || !text.trim() || !allow$1()) return null;
 		client ??= new PollyClient({
 			region: REGION,
-			...env.AWS_ACCESS_KEY_ID && env.AWS_SECRET_ACCESS_KEY ? { credentials: {
-				accessKeyId: env.AWS_ACCESS_KEY_ID,
-				secretAccessKey: env.AWS_SECRET_ACCESS_KEY,
-				...env.AWS_SESSION_TOKEN ? { sessionToken: env.AWS_SESSION_TOKEN } : {}
+			...env$1.AWS_ACCESS_KEY_ID && env$1.AWS_SECRET_ACCESS_KEY ? { credentials: {
+				accessKeyId: env$1.AWS_ACCESS_KEY_ID,
+				secretAccessKey: env$1.AWS_SECRET_ACCESS_KEY,
+				...env$1.AWS_SESSION_TOKEN ? { sessionToken: env$1.AWS_SESSION_TOKEN } : {}
 			} } : {}
 		});
 		const ssml = `<speak><prosody rate="${slow ? "90%" : "100%"}">${esc(text.slice(0, 600))}</prosody></speak>`;
@@ -191,14 +191,14 @@ var voice = {
 				Text: ssml,
 				...VOICES[lang]
 			}), { abortSignal: AbortSignal.timeout(4e3) });
-			lastError = "";
+			lastError$1 = "";
 			return out.AudioStream ? await out.AudioStream.transformToByteArray() : null;
 		} catch (e) {
 			const err = e;
 			lastKind = err.name || "error";
-			lastError = `${lastKind}: ${(err.message || "").slice(0, 160)}`;
-			if (err.name === "AccessDeniedException" || err.name === "UnrecognizedClientException") refused = true;
-			console.error("voice:", lastError);
+			lastError$1 = `${lastKind}: ${(err.message || "").slice(0, 160)}`;
+			if (err.name === "AccessDeniedException" || err.name === "UnrecognizedClientException") refused$1 = true;
+			console.error("voice:", lastError$1);
 			return null;
 		}
 	}
@@ -359,6 +359,86 @@ var ROSTER = [
 	}
 ];
 var childById = (id) => ROSTER.find((c) => c.id === id);
+// server/hear.ts
+var env = process.env;
+var KEY = env.DEEPGRAM_API_KEY || "";
+var configured = env.DARZ_HEAR !== "off" && !!KEY;
+var LANGS = {
+	hi: "hi",
+	en: "en-IN",
+	mr: "mr"
+};
+/** Words Deepgram should expect: the children's names, and the words of a growth visit. */
+function keyterms(lang) {
+	const names = ROSTER.map((c) => lang === "en" ? c.nameEn : c.nameHi);
+	const words = lang === "en" ? [
+		"kilo",
+		"height",
+		"centimetre"
+	] : [
+		"किलो",
+		"लंबाई",
+		"वज़न",
+		"सेंटीमीटर"
+	];
+	return [.../* @__PURE__ */ new Set([...names, ...words])];
+}
+var refused = false;
+var lastError = "";
+var calls = [];
+var allow = () => {
+	const now = Date.now();
+	while (calls.length && now - calls[0] > 6e4) calls.shift();
+	if (calls.length >= 60) return false;
+	calls.push(now);
+	return true;
+};
+var hear = {
+	get on() {
+		return configured && !refused;
+	},
+	error: () => lastError,
+	/** The words in one clip, or null (off, too many, failed). Never throws. */
+	async clip(audio, type, lang) {
+		if (!this.on || !audio.length || audio.length > 2e6 || !allow()) return null;
+		const q = new URLSearchParams({
+			model: "nova-3",
+			language: LANGS[lang] || "hi",
+			smart_format: "true",
+			numerals: "true"
+		});
+		for (const k of keyterms(lang)) q.append("keyterm", k);
+		try {
+			const r = await fetch(`https://api.deepgram.com/v1/listen?${q}`, {
+				method: "POST",
+				headers: {
+					Authorization: `Token ${KEY}`,
+					"Content-Type": type || "application/octet-stream"
+				},
+				body: new Blob([audio]),
+				signal: AbortSignal.timeout(8e3)
+			});
+			if (r.status === 401 || r.status === 403) {
+				refused = true;
+				lastError = `Deepgram refused the key (${r.status})`;
+				return null;
+			}
+			if (!r.ok) {
+				lastError = `Deepgram ${r.status}`;
+				return null;
+			}
+			const a = (await r.json()).results?.channels?.[0]?.alternatives?.[0];
+			lastError = "";
+			return {
+				text: (a?.transcript || "").trim(),
+				confidence: a?.confidence ?? 0
+			};
+		} catch (e) {
+			lastError = e.name === "TimeoutError" ? "Deepgram was slow" : "Deepgram could not be reached";
+			return null;
+		}
+	}
+};
 // src/lib/numbers.ts
 var HI_NUM = [
 	"शून्य",
@@ -2191,6 +2271,10 @@ var voiceState = () => ({
 	on: voice.on,
 	error: voice.error()
 });
+var hearState = () => ({
+	on: hear.on,
+	error: hear.error()
+});
 var reads = [];
 var allowRead = () => {
 	const now = Date.now();
@@ -2216,7 +2300,8 @@ function health(_req, res) {
 		token: false,
 		host: "vercel",
 		reader: state(),
-		voice: voiceState()
+		voice: voiceState(),
+		hear: hearState()
 	});
 }
 /** What the app polls. There is no phone line on Vercel, so no shared records and no live calls: only the reader's state. */
@@ -2226,7 +2311,8 @@ function status(_req, res) {
 		calls: [],
 		still: true,
 		reader: state(),
-		voice: voiceState()
+		voice: voiceState(),
+		hear: hearState()
 	});
 }
 /** A short list of short strings from the request, whatever was sent. */
@@ -2267,4 +2353,23 @@ async function speakLine(req, res) {
 	res.setHeader("Cache-Control", "no-store");
 	res.end(Buffer.from(audio));
 }
-export { health, read, speakLine, status };
+/** What she said, from a short recording (?lang=hi). 204 when Deepgram is off or failed: the app then uses the phone's recogniser. */
+async function hearClip(req, res) {
+	if (req.method !== "POST") return json(res, 405, { error: "POST a recording" });
+	const chunks = [];
+	let size = 0;
+	for await (const c of req) {
+		size += c.length;
+		if (size > 2e6) return json(res, 413, { error: "too long" });
+		chunks.push(c);
+	}
+	const lang = new URL(req.url || "/", "http://x").searchParams.get("lang") || "hi";
+	const out = await hear.clip(Buffer.concat(chunks), String(req.headers["content-type"] || ""), lang);
+	if (!out) {
+		res.statusCode = 204;
+		res.setHeader("X-Darz-Hear", hear.on ? "failed" : "off");
+		return res.end();
+	}
+	json(res, 200, out);
+}
+export { health, hearClip, read, speakLine, status };

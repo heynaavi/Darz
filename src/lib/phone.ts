@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { store, type Rec } from './store';
 import type { View } from '../types';
-import { setCloudVoice } from './speech';
+import { setCloudVoice, setCloudEars } from './speech';
 
 export interface LiveCall { id: string; channel: 'phone' | 'test'; heard: string; said: string; childId?: string; at: number; read?: string }
 
@@ -23,8 +23,9 @@ async function poll() {
   try {
     const r = await fetch('/api/state', { cache: 'no-store' });
     if (!r.ok) throw new Error(String(r.status));
-    const s = (await r.json()) as { records: Rec[]; calls: LiveCall[]; reader?: ReaderState; still?: boolean; voice?: { on: boolean } };
+    const s = (await r.json()) as { records: Rec[]; calls: LiveCall[]; reader?: ReaderState; still?: boolean; voice?: { on: boolean }; hear?: { on: boolean } };
     setCloudVoice(!!s.voice?.on);
+    setCloudEars(!!s.hear?.on);
     reader = s.reader;
     store.merge(s.records);
     calls = s.calls;
@@ -35,6 +36,7 @@ async function poll() {
   } catch {
     calls = [];
     setCloudVoice(false);
+    setCloudEars(false);
     online = false;
     still = false;
     reader = undefined;
