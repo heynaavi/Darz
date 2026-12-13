@@ -17,6 +17,8 @@ export interface Draft {
   heard?: string;
   /** A number heard that this child cannot have ("160 kilo"): not taken, and asked for again. */
   dropped?: { field: Field; value: number };
+  /** A name she said that is on no list: Darz asks whether to add this child before going on. */
+  newName?: string;
 }
 
 export const emptyDraft = (childId?: string): Draft => ({
@@ -32,6 +34,7 @@ export type View =
   | { name: 'result'; childId: string }
   | { name: 'summary' }
   | { name: 'form' }
+  | { name: 'newchild'; draft: Draft }
   | { name: 'profile' }
   | { name: 'children' };
 

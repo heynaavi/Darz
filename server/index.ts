@@ -228,9 +228,8 @@ const server = createServer(async (req, res) => {
       let size = 0;
       for await (const c of req) { size += (c as Buffer).length; if (size > MAX_CLIP) return send(res, 413, JSON.stringify({ error: 'too long' })); chunks.push(c as Buffer); }
       const q = new URL(req.url || '/', 'http://x').searchParams;
-      const lang = q.get('lang') || 'hi';
       const names = (q.get('names') || '').split('|').filter(Boolean);
-      const out = await hear.clip(Buffer.concat(chunks), String(req.headers['content-type'] || ''), lang, names);
+      const out = await hear.clip(Buffer.concat(chunks), String(req.headers['content-type'] || ''), names);
       if (!out) { res.writeHead(204, { 'X-Darz-Hear': hear.on ? 'failed' : 'off' }); return res.end(); }
       return send(res, 200, JSON.stringify(out));
     }

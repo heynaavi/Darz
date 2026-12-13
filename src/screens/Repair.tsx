@@ -1,4 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { parseUtterance } from '../lib/parse';
+import { ageOf } from '../lib/flow';
+import { sexOf } from '../lib/children';
+import type { Lang } from '../lib/lang';
 import { childById } from '../data/roster';
 import { checkValue } from '../lib/growth';
 import { HI_NUM, fmt, sayHeight, sayWeight, showAge } from '../lib/numbers';
@@ -149,6 +153,70 @@ export function CheckValue({ draft, field, onText, onSkip, setSink }: {
         <span style={{ marginTop: 12, fontSize: 20, fontWeight: 800, lineHeight: 1.3, textAlign: 'center', minHeight: 52 }}>{heard ? `“${heard}”` : onlyL(word)}</span>
         <button className="btn ink press" style={{ marginTop: 10, width: '100%', minHeight: 56, fontSize: 18, fontWeight: 800 }} onClick={() => onText('haan')}>{t('हाँ, यही लिखो')} · {fmt(heardValue)} {unit}</button>
         <button className="muted press" style={{ minHeight: 44, fontSize: 16, fontWeight: 600 }} onClick={onSkip}>{t('अभी छोड़ दें, बाद में भरेंगे')}</button>
+      </div>
+    </div>
+  );
+}
+
+const NEW_Q: Record<Lang, { first(name: string): string; sex: string; title: string; sub: string; wrong: string }> = {
+  hi: { first: (n) => `${n}, यह नाम सूची में नहीं है। नया बच्चा जोड़ दूँ? लड़की है या लड़का?`, sex: 'लड़की है या लड़का?', title: 'नया बच्चा?', sub: 'यह नाम सूची में नहीं है। जोड़ना हो तो बताइए, लड़की है या लड़का।', wrong: 'नहीं, नाम गलत सुना' },
+  mr: { first: (n) => `${n}, हे नाव यादीत नाही. नवीन बाळ जोडू? मुलगी आहे की मुलगा?`, sex: 'मुलगी आहे की मुलगा?', title: 'नवीन बाळ?', sub: 'हे नाव यादीत नाही. जोडायचं असेल तर सांगा, मुलगी की मुलगा.', wrong: 'नाही, नाव चुकीचं ऐकलं' },
+  en: { first: (n) => `${n} is not on your list. Add as a new child? Girl or boy?`, sex: 'Girl or boy?', title: 'New child?', sub: 'This name is not on your list. To add the child, say girl or boy.', wrong: 'No, wrong name' },
+};
+
+/** She named a child who is on no list: offer to add the child, then carry on with what she already said. */
+export function NewChild({ draft, onAdd, onNotNew, onCancel, setSink }: {
+  draft: Draft; onAdd(name: string, sex: 'F' | 'M', ageMonths?: number): void; onNotNew(): void; onCancel(): void; setSink(s: Sink | null): void;
+}) {
+  const ref = useScreenIn<HTMLDivElement>();
+  const lang = useLang();
+  const L = NEW_Q[lang];
+  const [name, setName] = useState(draft.newName || '');
+  const [q, setQ] = useState(L.first(draft.newName || ''));
+  const nameRef = useRef(name);
+  nameRef.current = name;
+  const asked = useRef(0);
+  const add = (sex: 'F' | 'M', age?: number) => { const n = nameRef.current.trim(); if (n) onAdd(n, sex, age); };
+  const onText = (text: string) => {
+    const p = parseUtterance(text);
+    const sex = sexOf(text);
+    if (p.cancel) return onCancel();
+    if (sex) {
+      const a = ageOf(p);
+      return add(sex, a.months ?? (a.yearsOnly !== undefined ? a.yearsOnly * 12 : undefined));
+    }
+    if (p.neg) return onNotNew();
+    // A yes, or something else: ask just girl or boy, twice at most, then wait for a tap.
+    if (asked.current++ < 2) { setQ(L.sex); again(); }
+  };
+  const { mode, loud, heard, again } = useAsk(q, onText, setSink);
+  const weighed = [draft.weight !== undefined ? `${fmt(draft.weight)} ${t('किलो')}` : '', draft.height !== undefined ? `${fmt(draft.height)} ${t('सेमी')}` : ''].filter(Boolean).join(' · ');
+
+  return (
+    <div className="screen" ref={ref}>
+      <div className="pad" data-in style={{ paddingTop: 24 }}><SayBar onReplay={again} /></div>
+      <div className="scroll">
+        <div className="pad" data-in style={{ paddingTop: 24, display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <h1 style={{ fontSize: 34, fontWeight: 800, lineHeight: 1.25 }}>{L.title}</h1>
+          <span className="muted" style={{ fontSize: 18, lineHeight: 1.45 }}>{L.sub}</span>
+        </div>
+        <div className="card" data-in style={{ margin: '20px 22px 0', padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <span className="label">{t('नाम')}</span>
+          <input className="field" style={{ fontSize: 24, fontWeight: 800, minHeight: 56 }} value={name} aria-label={t('नाम')} onChange={(e) => setName(e.target.value)} />
+          {weighed && <span className="muted" style={{ fontSize: 16, fontWeight: 600 }}>{t('आज सुना')}: {weighed}</span>}
+        </div>
+      </div>
+      <div className="dock" data-in>
+        <button className="halo press" onClick={again} aria-label={L.sex}><Orb mode={mode === 'listening' ? 'listening' : mode === 'speaking' ? 'busy' : 'idle'} loud={loud} /></button>
+        <span style={{ marginTop: 12, fontSize: 20, fontWeight: 800, lineHeight: 1.3, textAlign: 'center', minHeight: 26 }}>{heard ? `“${heard}”` : L.sex}</span>
+        <div style={{ marginTop: 10, width: '100%', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+          <button className="btn ink press" style={{ minHeight: 56, fontSize: 18, fontWeight: 800 }} disabled={!name.trim()} onClick={() => add('F')}>{t('लड़की')}</button>
+          <button className="btn ink press" style={{ minHeight: 56, fontSize: 18, fontWeight: 800 }} disabled={!name.trim()} onClick={() => add('M')}>{t('लड़का')}</button>
+        </div>
+        <span style={{ display: 'flex', gap: 18 }}>
+          <button className="muted press" style={{ minHeight: 44, fontSize: 16, fontWeight: 600 }} onClick={onNotNew}>{L.wrong}</button>
+          <button className="muted press" style={{ minHeight: 44, fontSize: 16, fontWeight: 600 }} onClick={onCancel}>{t('रद्द करें')}</button>
+        </span>
       </div>
     </div>
   );

@@ -79,7 +79,8 @@ export function listen(onInterim: (t: string) => void, onSound?: (on: boolean) =
       const startedAt = Date.now();
       rec = new Ctor();
       currentRec = rec;
-      rec.lang = localeOf(speechLang);
+      // Hindi recognition also writes the English words she mixes in, whatever language the screen shows.
+      rec.lang = 'hi-IN';
       rec.interimResults = true;
       rec.continuous = false;
       rec.maxAlternatives = 5;
@@ -228,7 +229,7 @@ function listenCloud(onInterim: (t: string) => void, onSound?: (on: boolean) => 
           onWait?.();
           const blob = new Blob(chunks, { type: rec.mimeType || type || 'audio/webm' });
           try {
-            const r = await fetch(`/api/hear?lang=${speechLang}&names=${encodeURIComponent(ROSTER.filter((c) => c.added).slice(0, 40).map((c) => (speechLang === 'en' ? c.nameEn : c.nameHi)).join('|'))}`, { method: 'POST', body: blob, headers: { 'Content-Type': blob.type.split(';')[0] }, signal: AbortSignal.timeout(12000) });
+            const r = await fetch(`/api/hear?names=${encodeURIComponent(ROSTER.filter((c) => c.added).slice(0, 40).map((c) => c.nameHi).join('|'))}`, { method: 'POST', body: blob, headers: { 'Content-Type': blob.type.split(';')[0] }, signal: AbortSignal.timeout(12000) });
             if (quit) return finish({ text: '', code: 'aborted' });
             if (r.status !== 200) { ears = false; return finish({ text: '', error: 'no-speech', code: `hear-${r.status}` }); }
             const { text } = (await r.json()) as { text: string };
@@ -317,7 +318,7 @@ export function onVoices(fn: () => void): () => void {
 }
 
 let speechLang: Lang = 'hi';
-/** The language to listen for and to speak in. */
+/** The language Darz speaks in. Listening is always for Hindi with English mixed in, whatever this is. */
 export const setSpeechLang = (l: Lang) => { speechLang = l; };
 
 let slow = false;

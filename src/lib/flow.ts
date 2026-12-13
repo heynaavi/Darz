@@ -4,6 +4,7 @@ import { ROSTER, childById, type Child } from '../data/roster';
 import { parseUtterance, type Parsed } from './parse';
 import { matchChild, pickCandidate } from './match';
 import { assess, checkValue, possible } from './growth';
+import { newName } from './children';
 import { emptyDraft, type Draft, type Field, type View } from '../types';
 import type { Rec } from './store';
 
@@ -14,6 +15,8 @@ export const GIVE_UP_FIELD = 'यह रिकॉर्ड अधूरा र�
 /** Decides the next screen from what is known. This is the whole repair loop in one place. */
 export function nextView(d: Draft): View {
   if (!d.childId) {
+    // A name on no list: ask whether this is a new child, and keep what she said about it meanwhile.
+    if (d.newName) return { name: 'newchild', draft: d };
     if (d.candidates && d.candidates.length > 1) return { name: 'which', draft: d };
     if (d.tries.name >= 2) return { name: 'home', toast: GIVE_UP_NAME };
     return { name: 'listen', purpose: 'name', draft: d };
@@ -52,8 +55,8 @@ function take(d: Draft, f: Field, v: number | undefined): boolean {
 }
 const copy = (d: Draft): Draft => ({ ...d, tries: { ...d.tries }, accepted: { ...d.accepted }, low: [...d.low], notes: [...d.notes] });
 
-/** A whole visit, or the child's name on its own. */
-export function onVisit(text: string, draft: Draft, roster: Child[] = ROSTER): View {
+/** A whole visit, or the child's name on its own. With allowNew, a name on no list is offered as a new child. */
+export function onVisit(text: string, draft: Draft, roster: Child[] = ROSTER, allowNew = false): View {
   const p = parseUtterance(text);
   if (p.cancel) return home();
   const d = copy(draft);
@@ -69,7 +72,11 @@ export function onVisit(text: string, draft: Draft, roster: Child[] = ROSTER): V
     }
     if (m.child) d.childId = m.child.id;
     else if (m.candidates.length > 1) d.candidates = m.candidates.map((c) => c.id);
-    else d.tries.name++;
+    else {
+      const name = allowNew && !p.done && !p.progress && !p.cancel ? newName(text) : undefined;
+      if (name) d.newName = name;
+      else d.tries.name++;
+    }
   }
   d.dropped = undefined;
   take(d, 'weight', p.weight);

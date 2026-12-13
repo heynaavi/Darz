@@ -27,7 +27,8 @@ var Schema = z.object({
 	child: z.string().nullable(),
 	weight_kg: z.number().nullable(),
 	height_cm: z.number().nullable(),
-	wrong_field: z.enum(["weight", "height"]).nullable()
+	wrong_field: z.enum(["weight", "height"]).nullable(),
+	new_name: z.string().nullable()
 });
 var SYSTEM = `You read one spoken sentence for Darz, a voice tool an anganwadi worker in India uses to record a child's monthly weight and height.
 
@@ -45,6 +46,7 @@ You are given what Darz just asked her, what Darz is waiting for, the child the 
 Rules that matter more than being helpful:
 - Never guess a number. A weight or height is filled only when she said it. Convert her words exactly: "sava nau kilo" is 9.25, "saade aath" is 8.5, "8 kilo 300" is 8.3, "pavne" is a quarter less. Weight is in kilograms, height in centimetres; convert feet and inches to centimetres.
 - child must be an id from the list, chosen because the name she said matches that child (allow for accent and spelling). If two children fit and she did not say which, leave child null. If the name is not on the list, leave child null.
+- new_name: when she names a child who is clearly not on the list (a new child), write that name as she said it, in the script she used ("Mohan Yadav", "मोहन यादव"), without words like "ka" or "naya bachcha". Otherwise null.
 - Do not carry over anything from what Darz asked. Only what she said counts.
 - At a check, Darz heard a number far from last month and asked whether to keep it. If she says the number Darz heard is right, is new, should be written, or should not be changed ("sahi hai", "naya hai", "yahi likho", "update mat karo", "it is new"), the intent is "yes". If she gives a number, the intent is "visit" with that number. If she only says it is wrong, the intent is "no".
 - The recogniser often turns a Hindi number word into a similar-sounding word or name. Read by sound, not by spelling: "chaurasiya"/"चौरसिया"/"chaurasia" is chaurasi = 84, "tirasi"/"तरासी" is 83, "chhiyasi" 86, "pachasi" 85, "satasi" 87, "athasi" 88, "nawasi" 89, "assi"/"अस्सी"/"ussi" 80, "nabbe" 90, "barah"/"bara" 12, "terah" 13, "no"/"now"/"नो" can be nau = 9, "centre"/"सेंटर"/"senti" is centimetre, "kilo"/"kg"/"केजी" is kilogram, "gram"/"ग्राम" is grams. When Darz is waiting for one value and her words hold one word that sounds like a number, that word is the number.
@@ -430,23 +432,16 @@ function cleanChild(x) {
 var env = process.env;
 var KEY = env.DEEPGRAM_API_KEY || "";
 var configured = env.DARZ_HEAR !== "off" && !!KEY;
-var LANGS = {
-	hi: "hi",
-	en: "en-IN",
-	mr: "mr"
-};
 /** Words Deepgram should expect: the children's names, and the words of a growth visit. */
-function keyterms(lang, extra) {
-	const names = [...ROSTER.map((c) => lang === "en" ? c.nameEn : c.nameHi), ...extra];
-	const words = lang === "en" ? [
-		"kilo",
-		"height",
-		"centimetre"
-	] : [
+function keyterms(extra) {
+	const names = [...ROSTER.map((c) => c.nameHi), ...extra];
+	const words = [
 		"किलो",
 		"लंबाई",
 		"वज़न",
-		"सेंटीमीटर"
+		"सेंटीमीटर",
+		"weight",
+		"height"
 	];
 	return [.../* @__PURE__ */ new Set([...names, ...words])];
 }
@@ -466,15 +461,15 @@ var hear = {
 	},
 	error: () => lastError,
 	/** The words in one clip, or null (off, too many, failed). Never throws. */
-	async clip(audio, type, lang, names = []) {
+	async clip(audio, type, names = []) {
 		if (!this.on || !audio.length || audio.length > 2e6 || !allow()) return null;
 		const q = new URLSearchParams({
 			model: "nova-3",
-			language: LANGS[lang] || "hi",
+			language: "hi",
 			smart_format: "true",
 			numerals: "true"
 		});
-		for (const k of keyterms(lang, names.map((n) => n.trim().slice(0, 40)).filter(Boolean).slice(0, 40))) q.append("keyterm", k);
+		for (const k of keyterms(names.map((n) => n.trim().slice(0, 40)).filter(Boolean).slice(0, 40))) q.append("keyterm", k);
 		try {
 			const r = await fetch(`https://api.deepgram.com/v1/listen?${q}`, {
 				method: "POST",
@@ -2319,7 +2314,8 @@ function canonical(r, view, roster = ROSTER, heard = "") {
 			if (child && !draft?.childId) {
 				if (view.name === "which" && !(draft?.candidates || []).includes(child.id)) return null;
 				parts.push(child.nameEn);
-			} else if (child && draft?.childId && child.id !== draft.childId) parts.push(child.nameEn);
+			} else if (!child && !draft?.childId && r.new_name && /^[\p{L}\p{M} ]{2,40}$/u.test(r.new_name.trim())) parts.push(r.new_name.trim());
+			else if (child && draft?.childId && child.id !== draft.childId) parts.push(child.nameEn);
 			if (w !== void 0) parts.push(`vajan ${w} kilo`);
 			if (h !== void 0) parts.push(`lambai ${h} cm`);
 			return parts.length ? parts.join(", ") : null;
@@ -2439,10 +2435,8 @@ async function hearClip(req, res) {
 		if (size > 2e6) return json(res, 413, { error: "too long" });
 		chunks.push(c);
 	}
-	const q = new URL(req.url || "/", "http://x").searchParams;
-	const lang = q.get("lang") || "hi";
-	const names = (q.get("names") || "").split("|").filter(Boolean);
-	const out = await hear.clip(Buffer.concat(chunks), String(req.headers["content-type"] || ""), lang, names);
+	const names = (new URL(req.url || "/", "http://x").searchParams.get("names") || "").split("|").filter(Boolean);
+	const out = await hear.clip(Buffer.concat(chunks), String(req.headers["content-type"] || ""), names);
 	if (!out) {
 		res.statusCode = 204;
 		res.setHeader("X-Darz-Hear", hear.on ? "failed" : "off");

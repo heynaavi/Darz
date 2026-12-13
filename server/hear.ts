@@ -10,13 +10,14 @@ const env = process.env;
 const KEY = env.DEEPGRAM_API_KEY || '';
 const configured = env.DARZ_HEAR !== 'off' && !!KEY;
 
-// Deepgram's names for the app's languages. nova-3 hears Hindi with English words mixed in.
-const LANGS: Record<string, string> = { hi: 'hi', en: 'en-IN', mr: 'mr' };
+// Which language she speaks is not which language the screen shows: workers mix Hindi and English freely.
+// nova-3's Hindi model heard Hindi, English and Hinglish clips word for word; its en-IN and mr models lost the
+// Hindi ones, and "multi" wrote some Hindi in Telugu script. So every clip goes to the Hindi model.
 
 /** Words Deepgram should expect: the children's names, and the words of a growth visit. */
-function keyterms(lang: string, extra: string[]): string[] {
-  const names = [...ROSTER.map((c) => (lang === 'en' ? c.nameEn : c.nameHi)), ...extra];
-  const words = lang === 'en' ? ['kilo', 'height', 'centimetre'] : ['किलो', 'लंबाई', 'वज़न', 'सेंटीमीटर'];
+function keyterms(extra: string[]): string[] {
+  const names = [...ROSTER.map((c) => c.nameHi), ...extra];
+  const words = ['किलो', 'लंबाई', 'वज़न', 'सेंटीमीटर', 'weight', 'height'];
   return [...new Set([...names, ...words])];
 }
 
@@ -40,10 +41,10 @@ export const hear = {
   error: () => lastError,
 
   /** The words in one clip, or null (off, too many, failed). Never throws. */
-  async clip(audio: Uint8Array, type: string, lang: string, names: string[] = []): Promise<{ text: string; confidence: number } | null> {
+  async clip(audio: Uint8Array, type: string, names: string[] = []): Promise<{ text: string; confidence: number } | null> {
     if (!this.on || !audio.length || audio.length > MAX_CLIP || !allow()) return null;
-    const q = new URLSearchParams({ model: 'nova-3', language: LANGS[lang] || 'hi', smart_format: 'true', numerals: 'true' });
-    for (const k of keyterms(lang, names.map((n) => n.trim().slice(0, 40)).filter(Boolean).slice(0, 40))) q.append('keyterm', k);
+    const q = new URLSearchParams({ model: 'nova-3', language: 'hi', smart_format: 'true', numerals: 'true' });
+    for (const k of keyterms(names.map((n) => n.trim().slice(0, 40)).filter(Boolean).slice(0, 40))) q.append('keyterm', k);
     try {
       const r = await fetch(`https://api.deepgram.com/v1/listen?${q}`, {
         method: 'POST',

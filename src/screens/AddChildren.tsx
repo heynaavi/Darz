@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { listen, speak, beep, canListen, newToken, live, cancelVoice, hush } from '../lib/speech';
 import { parseUtterance } from '../lib/parse';
-import { readList, already, ready, toChild, type Row } from '../lib/children';
+import { readList, already, ready, toChild, sexOf, type Row } from '../lib/children';
 import { store, useStore } from '../lib/store';
 import { fmt } from '../lib/numbers';
 import { t, ageL } from '../lib/tx';
@@ -117,7 +117,24 @@ export function AddChildren({ onBack, setSink }: { onBack(): void; setSink(s: Si
     hush();
     const have = rowsRef.current;
     const missing = have.filter((r) => !r.sex);
-    if (missing.length) { await speakThen(say.needSex(list(l, missing.map(nameOf)))); return; }
+    if (missing.length) {
+      // Ask one child at a time, out loud: "Sonu: boy or girl?". A tap on the card answers too.
+      const r = missing[0];
+      const tk = newToken();
+      setPhase('speaking');
+      await speak(say.needSex(nameOf(r)));
+      if (!live(tk)) return;
+      if (!canListen() || !navigator.onLine) { setPhase('idle'); return; }
+      beep('start');
+      setPhase('listening');
+      const heardSex = await listen(setHeard, setLoud, 8000, undefined, () => setPhase('reading')).done;
+      if (!live(tk)) return;
+      setPhase('idle');
+      const sx = sexOf(heardSex.text);
+      if (!sx) return;
+      edit(r.key, { sex: sx, sexGuessed: false });
+      return save();
+    }
     const n = store.addChildren(have.filter((r) => ready(r) && !already(r)).map(toChild));
     setRows([]);
     setHeard('');

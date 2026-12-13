@@ -5,13 +5,14 @@ import { dayOf, progressLine } from './lib/progress';
 import { parseUtterance } from './lib/parse';
 import { cancelVoice, setSlow, setSpeechLang, beep, setVoiceChoice, takeGuesses } from './lib/speech';
 import { T, firstIn, wantsLang } from './lib/lang';
-import { childById } from './data/roster';
+import { ROSTER, childById } from './data/roster';
+import { already, toChild } from './lib/children';
 import { emptyDraft, type Draft, type Field, type Sink, type View } from './types';
 import { Home } from './screens/Home';
 import { Listen } from './screens/Listen';
 import { Confirm } from './screens/Confirm';
 import { Result } from './screens/Result';
-import { WhichChild, CheckValue } from './screens/Repair';
+import { WhichChild, CheckValue, NewChild } from './screens/Repair';
 import { Summary, FormView } from './screens/Summary';
 import { Profile } from './screens/Profile';
 import { AddChildren } from './screens/AddChildren';
@@ -76,7 +77,7 @@ export default function App() {
   const onVisitText = (text: string, draft: Draft) => {
     // "Kitne baaki hain?" before a child is named: say where the day stands.
     if (!draft.childId && parseUtterance(text).progress) return go({ name: 'home', line: progressLine(store.get().lang, dayOf(store.get())) });
-    withReader(text, (t) => go(own(onVisit(t, draft))));
+    withReader(text, (t) => go(own(onVisit(t, draft, ROSTER, true))));
   };
   const onFieldText = (field: Field, text: string, draft: Draft) => withReader(text, (t) => go(own(onField(field, t, draft))));
   const onCheckText = (field: Field, text: string, draft: Draft) => withReader(text, (t) => go(own(onCheck(field, t, draft))));
@@ -124,6 +125,19 @@ export default function App() {
       screen = <CheckValue draft={view.draft} field={view.field} setSink={setSink} onSkip={() => go({ name: 'home', toast: GIVE_UP_FIELD })}
         onText={(t) => onCheckText(view.field, t, view.draft)} />;
       break;
+    case 'newchild': {
+      const d = view.draft;
+      screen = <NewChild draft={d} setSink={setSink} onCancel={() => go({ name: 'home' })}
+        onNotNew={() => go({ name: 'listen', purpose: 'name', draft: { ...d, newName: undefined, tries: { ...d.tries, name: d.tries.name + 1 } } })}
+        onAdd={(name, sex, ageMonths) => {
+          const row = { key: 'new', nameHi: name, nameEn: name, sex, sexGuessed: false, ageMonths };
+          const known = already(row);
+          const c = known ?? toChild(row);
+          if (!known) store.addChildren([c]);
+          advance({ ...d, newName: undefined, childId: c.id });
+        }} />;
+      break;
+    }
     case 'confirm':
       screen = <Confirm draft={view.draft} setSink={setSink} read={read} onCancel={() => go({ name: 'home' })} onYes={() => save(view.draft)}
         onCorrect={(t) => onCorrectText(t, view.draft)} onFix={(f) => go({ name: 'listen', purpose: f, draft: view.draft })}

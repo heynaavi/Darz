@@ -91,9 +91,8 @@ export async function hearClip(req: Req, res: ServerResponse) {
   let size = 0;
   for await (const c of req) { size += (c as Buffer).length; if (size > MAX_CLIP) return json(res, 413, { error: 'too long' }); chunks.push(c as Buffer); }
   const q = new URL(req.url || '/', 'http://x').searchParams;
-  const lang = q.get('lang') || 'hi';
   const names = (q.get('names') || '').split('|').filter(Boolean);
-  const out = await hear.clip(Buffer.concat(chunks), String(req.headers['content-type'] || ''), lang, names);
+  const out = await hear.clip(Buffer.concat(chunks), String(req.headers['content-type'] || ''), names);
   if (!out) { res.statusCode = 204; res.setHeader('X-Darz-Hear', hear.on ? 'failed' : 'off'); return res.end(); }
   json(res, 200, out);
 }

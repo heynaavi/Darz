@@ -82,7 +82,10 @@ export function Profile({ onBack, onChildren }: { onBack(): void; onChildren(): 
 
         <div className="card" data-in style={{ margin: '16px 22px 0' }}>
           <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <span style={{ fontSize: 16, fontWeight: 700 }}>{t('मैं किस भाषा में बोलती हूँ')}</span>
+            <span>
+              <span style={{ display: 'block', fontSize: 16, fontWeight: 700 }}>{t('दर्ज की भाषा')}</span>
+              <span className="sub" style={{ display: 'block' }}>{t('स्क्रीन और दर्ज की आवाज़ इसी भाषा में। आप हिंदी, अंग्रेज़ी या मिलाकर, कैसे भी बोलिए।')}</span>
+            </span>
             <div className="seg" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
               {LANGS.map((l) => (
                 <button key={l.id} lang={l.id} aria-pressed={s.lang === l.id}

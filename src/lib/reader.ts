@@ -22,6 +22,8 @@ export interface Reading {
   height_cm: number | null;
   /** With intent "no": which value she says is wrong, if she said. */
   wrong_field: 'weight' | 'height' | null;
+  /** A child's name she said that is not on the list, as she said it, or null. */
+  new_name?: string | null;
 }
 
 export interface ReadContext {
@@ -194,6 +196,9 @@ export function canonical(r: Reading, view: View, roster: Child[] = ROSTER, hear
       if (child && !draft?.childId) {
         if (view.name === 'which' && !(draft?.candidates || []).includes(child.id)) return null;
         parts.push(child.nameEn);
+      } else if (!child && !draft?.childId && r.new_name && /^[\p{L}\p{M} ]{2,40}$/u.test(r.new_name.trim())) {
+        // A child who is not on her list yet: the name goes on so that Darz can offer to add the child.
+        parts.push(r.new_name.trim());
       } else if (child && draft?.childId && child.id !== draft.childId) {
         // She named a different child mid-visit. The name is passed on so that the rules decide, as they do
         // for her own words: at an unfinished step that child's visit starts, at the read-back the yes is asked

@@ -32,6 +32,16 @@ describe('Deepgram transcripts', () => {
     expect([q.weight, q.height]).toEqual([9.2, 80]);
   });
 
+  it('reads English and mixed speech heard by the Hindi model, whatever the screen language', () => {
+    const p = parseUtterance('आरती का weight 9 किलो 300 gram है और height 78.');
+    expect([p.weight, p.height]).toEqual([9.3, 78]);
+    const q = parseUtterance('मोहन यादव, weight 11.5 kilos, height 84 centimeters.');
+    expect([q.weight, q.height]).toEqual([11.5, 84]);
+    const d = draftOf(onVisit('आरती का weight 9 किलो 300 gram है और height 78.', emptyDraft()))!;
+    expect(d.childId).toBe('c08');
+    expect(parseUtterance('Yes, that is correct, save it.').yes).toBe(true);
+  });
+
   it('hears yes with a full stop', () => {
     expect(parseUtterance('हां, सही है, यही लिखो.').yes).toBe(true);
     expect(parseUtterance('हाँ.').yes).toBe(true);

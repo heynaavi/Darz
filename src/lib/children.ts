@@ -2,6 +2,7 @@
 // check, and the rows become children on this phone (store.addChildren), on every screen from then on.
 import { ROSTER, type Child } from '../data/roster';
 import { possible } from './growth';
+import { tokenize } from './text';
 
 /** One child as read from her list, before she adds it. */
 export interface Row {
@@ -59,6 +60,36 @@ function fromListed(c: Listed): Row | null {
   const w = c.weight_kg !== null && possible(undefined, 'weight', c.weight_kg) ? Math.round(c.weight_kg * 100) / 100 : undefined;
   const h = c.height_cm !== null && possible(undefined, 'height', c.height_cm) ? Math.round(c.height_cm * 10) / 10 : undefined;
   return { key: key(), nameHi: hi || en, nameEn: en || hi, sex: c.sex, sexGuessed: !!c.sex && c.sex_guessed, ageMonths: age, weight: w, height: h };
+}
+
+// Words that come before or after a child's name in a visit but are not part of it.
+const NOT_NAME = new Set([
+  'ka', 'ki', 'ke', 'kaa', 'hai', 'he', 'aur', 'or', 'and', 'is', 'the', 'of', 'ji', 'naam', 'name', 'aaj', 'ye', 'yeh', 'ek', 'new', 'naya', 'nayi',
+  'bachcha', 'bachchi', 'bacha', 'child', 'baby', 'ladka', 'ladki', 'beta', 'beti', 'boy', 'girl', 'mera', 'meri', 'wala', 'wali', 'please', 'hello',
+  'उसका', 'का', 'की', 'के', 'है', 'हैं', 'और', 'जी', 'नाम', 'आज', 'यह', 'ये', 'एक', 'नया', 'नई', 'बच्चा', 'बच्ची', 'लड़का', 'लड़की', 'बेटा', 'बेटी', 'मेरा', 'मेरी',
+  'वाला', 'वाली', 'चा', 'ची', 'चे', 'आहे', 'आणि', 'नवीन', 'बाळ', 'मुलगा', 'मुलगी',
+]);
+
+/** The name at the start of a visit sentence for a child not on her list ("Mohan Yadav 9 kilo" → "Mohan Yadav"). */
+export function newName(text: string): string | undefined {
+  const words: string[] = [];
+  for (const t of tokenize(text)) {
+    if (t.k !== 'w') { if (words.length) break; continue; }
+    const raw = t.raw;
+    if (NOT_NAME.has(raw.toLowerCase())) { if (words.length) break; continue; }
+    if (Array.from(raw).length < 2) continue;
+    words.push(raw.charAt(0).toUpperCase() + raw.slice(1));
+    if (words.length === 3) break;
+  }
+  return words.length ? words.join(' ') : undefined;
+}
+
+/** "Ladki", "beta", "girl", "मुलगा": the sex she said, if she said one. */
+export function sexOf(text: string): 'F' | 'M' | undefined {
+  const t = text.toLowerCase();
+  const girl = /(ladki|ladaki|beti|girl|female|mulgi|लड़की|लडकी|बेटी|बच्ची|मुलगी|लेकरी)/.test(t);
+  const boy = /(ladka|ladaka|beta\b|boy|male|mulga|लड़का|लडका|बेटा|मुलगा)/.test(t.replace(/female/g, ''));
+  return girl && !boy ? 'F' : boy && !girl ? 'M' : undefined;
 }
 
 const norm = (s: string) => s.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
