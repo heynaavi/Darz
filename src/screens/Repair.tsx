@@ -5,7 +5,7 @@ import { listen, speak, beep, canListen, newToken, live, cancelVoice, hush } fro
 import { ChildFace, Icon, Orb, useScreenIn } from '../ui/bits';
 import type { Draft, Field, Sink } from '../types';
 import { useLang } from '../lib/store';
-import { t, nm, firstNm, ageL, againL, onlyL, otherFineL, sameNameL, sayThisL, tagL } from '../lib/tx';
+import { t, nm, firstNm, ageL, sureL, onlyL, otherFineL, sameNameL, sayThisL, tagL } from '../lib/tx';
 import { whichLine, checkLine } from '../lib/say';
 
 function SayBar({ onReplay }: { onReplay(): void }) {
@@ -106,10 +106,8 @@ export function CheckValue({ draft, field, onText, onSkip, setSink }: {
   const isW = field === 'weight';
   const word = isW ? t('वज़न') : t('लंबाई');
   const unit = isW ? t('किलो') : t('सेमी');
-  const say = isW ? sayWeight : sayHeight;
-  const q = `पिछले महीने ${word} ${say(last)} था। आज ${say(heardValue)} सुन रही हूँ। सही ${word} बोलिए।`;
   const lang = useLang();
-  const { mode, loud, heard, again } = useAsk(lang === 'hi' ? q : checkLine(draft, field, lang), onText, setSink);
+  const { mode, loud, heard, again } = useAsk(checkLine(draft, field, lang), onText, setSink);
   const other = isW ? draft.height : draft.weight;
 
   return (
@@ -118,8 +116,8 @@ export function CheckValue({ draft, field, onText, onSkip, setSink }: {
       <div className="scroll">
         <div className="pad" data-in style={{ paddingTop: 24, display: 'flex', flexDirection: 'column', gap: 4 }}>
           <span className="muted" style={{ fontSize: 17, fontWeight: 600 }}>{nm(child)}</span>
-          <h1 style={{ fontSize: 34, fontWeight: 800, lineHeight: 1.25 }}>{againL(word)}</h1>
-          <span className="muted" style={{ fontSize: 18, lineHeight: 1.45 }}>{t('एक महीने में इतना फ़र्क़ नहीं होता। शायद मैंने ग़लत सुना।')}</span>
+          <h1 style={{ fontSize: 34, fontWeight: 800, lineHeight: 1.25 }}>{sureL(word, fmt(heardValue), unit)}</h1>
+          <span className="muted" style={{ fontSize: 18, lineHeight: 1.45 }}>{t('पिछले महीने से बहुत अलग है। सही है तो “हाँ” कहिए, नहीं तो सही नंबर बोलिए।')}</span>
         </div>
         <div className="card" data-in style={{ margin: '20px 22px 0', padding: '18px 20px', display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', gap: 10 }}>
           <div>
@@ -130,7 +128,7 @@ export function CheckValue({ draft, field, onText, onSkip, setSink }: {
           <Icon name="arrow" size={26} color="var(--ink3)" weight={2} />
           <div style={{ paddingLeft: 8 }}>
             <div className="label" style={{ fontSize: 15 }}>{t('आज सुना')}</div>
-            <div style={{ fontSize: 52, fontWeight: 800, lineHeight: 1.1, letterSpacing: '-0.03em', color: 'var(--ink3)', textDecoration: 'line-through', textDecorationThickness: 3 }}>{fmt(heardValue)}</div>
+            <div style={{ fontSize: 52, fontWeight: 800, lineHeight: 1.1, letterSpacing: '-0.03em', color: 'var(--warn, #B7791F)' }}>{fmt(heardValue)}</div>
             <div className="muted" style={{ fontSize: 17, fontWeight: 600 }}>{unit} ?</div>
           </div>
         </div>
@@ -144,6 +142,7 @@ export function CheckValue({ draft, field, onText, onSkip, setSink }: {
       <div className="dock" data-in>
         <button className="halo press" onClick={again} aria-label={onlyL(word)}><Orb mode={mode === 'listening' ? 'listening' : mode === 'speaking' ? 'busy' : 'idle'} loud={loud} /></button>
         <span style={{ marginTop: 12, fontSize: 22, fontWeight: 800, lineHeight: 1.25, textAlign: 'center' }}>{heard ? `“${heard}”` : onlyL(word)}</span>
+        <button className="chip press" style={{ marginTop: 14, minHeight: 52, padding: '0 22px', fontSize: 18, fontWeight: 800 }} onClick={() => onText('haan')}>{t('हाँ, यही लिखो')} · {fmt(heardValue)} {unit}</button>
         <button className="muted press" style={{ minHeight: 44, fontSize: 16, fontWeight: 600 }} onClick={onSkip}>{t('अभी छोड़ दें, बाद में भरेंगे')}</button>
       </div>
     </div>

@@ -1,12 +1,13 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
+import { PollyClient, SynthesizeSpeechCommand } from "@aws-sdk/client-polly";
 // server/claude.ts
-var env = process.env;
-var TIMEOUT_MS = Number(env.DARZ_CLAUDE_TIMEOUT_MS || 6e3);
-var provider = env.DARZ_CLAUDE === "off" ? null : env.AWS_BEARER_TOKEN_BEDROCK || env.AWS_ACCESS_KEY_ID || env.AWS_PROFILE ? "bedrock" : env.ANTHROPIC_API_KEY ? "anthropic" : null;
-var REGION = env.AWS_REGION || env.AWS_DEFAULT_REGION || "us-east-1";
-var MODEL = env.DARZ_CLAUDE_MODEL || (provider === "bedrock" ? "anthropic.claude-opus-5-5" : "claude-opus-5-5");
+var env$1 = process.env;
+var TIMEOUT_MS = Number(env$1.DARZ_CLAUDE_TIMEOUT_MS || 6e3);
+var provider = env$1.DARZ_CLAUDE === "off" ? null : env$1.AWS_BEARER_TOKEN_BEDROCK || env$1.AWS_ACCESS_KEY_ID || env$1.AWS_PROFILE ? "bedrock" : env$1.ANTHROPIC_API_KEY ? "anthropic" : null;
+var REGION$1 = env$1.AWS_REGION || env$1.AWS_DEFAULT_REGION || "us-east-1";
+var MODEL = env$1.DARZ_CLAUDE_MODEL || (provider === "bedrock" ? "anthropic.claude-opus-5-5" : "claude-opus-5-5");
 var RUNTIME = provider === "bedrock" && (/^(us|eu|apac|jp|au|global)\./.test(MODEL) || /:\d+$/.test(MODEL));
 var TAKES_EFFORT = !/(haiku-4-5|sonnet-4-5|opus-4-1|opus-4-5)/.test(MODEL);
 var Schema = z.object({
@@ -45,25 +46,26 @@ Rules that matter more than being helpful:
 - Never guess a number. A weight or height is filled only when she said it. Convert her words exactly: "sava nau kilo" is 9.25, "saade aath" is 8.5, "8 kilo 300" is 8.3, "pavne" is a quarter less. Weight is in kilograms, height in centimetres; convert feet and inches to centimetres.
 - child must be an id from the list, chosen because the name she said matches that child (allow for accent and spelling). If two children fit and she did not say which, leave child null. If the name is not on the list, leave child null.
 - Do not carry over anything from what Darz asked. Only what she said counts.
+- At a check, Darz heard a number far from last month and asked whether to keep it. If she says the number Darz heard is right, is new, should be written, or should not be changed ("sahi hai", "naya hai", "yahi likho", "update mat karo", "it is new"), the intent is "yes". If she gives a number, the intent is "visit" with that number. If she only says it is wrong, the intent is "no".
 - Each child comes with last month's weight and height, and "so_far" holds numbers already taken in this visit. Use them for one thing only: choosing between readings her words allow. A recogniser swaps numbers that sound alike (teen/tees, chhiyasi/chhiyasath, aath/saath), and a child gains a few hundred grams or a centimetre or two in a month, so when a word could be two numbers, take the one near last month. When her words are clear, keep them even if they are far from last month: Darz will ask her about it. Never copy last month's number or a so_far number into a field she did not speak.
 
 Fill "working" first, briefly: the language you think it is, then each number word she used with its value, one by one (for example: Tamil; onbadhu = 9; irunooru = 200 (grams); enbadhu = 80). Compound words count as one number: work out tens and units separately. If you do not know a number word for certain, write "unknown" for it and leave that field null. A missing number is fine, because Darz will ask her for it. A wrong number is not.`;
-var client;
-var lastError = "";
+var client$1;
+var lastError$1 = "";
 async function getClient() {
-	if (client !== void 0) return client;
+	if (client$1 !== void 0) return client$1;
 	try {
 		if (provider === "bedrock") {
 			const { AnthropicBedrock, AnthropicBedrockMantle } = await import("@anthropic-ai/bedrock-sdk");
-			client = RUNTIME ? new AnthropicBedrock({ awsRegion: REGION }) : new AnthropicBedrockMantle({ awsRegion: REGION });
-		} else if (provider === "anthropic") client = new Anthropic();
-		else client = null;
+			client$1 = RUNTIME ? new AnthropicBedrock({ awsRegion: REGION$1 }) : new AnthropicBedrockMantle({ awsRegion: REGION$1 });
+		} else if (provider === "anthropic") client$1 = new Anthropic();
+		else client$1 = null;
 	} catch (e) {
-		lastError = `could not start the ${provider} client: ${e.message}`;
-		console.error("second reader:", lastError);
-		client = null;
+		lastError$1 = `could not start the ${provider} client: ${e.message}`;
+		console.error("second reader:", lastError$1);
+		client$1 = null;
 	}
-	return client;
+	return client$1;
 }
 /** Opens the connection before the first sentence, so the first reading on a call is not the slow one. */
 async function warm() {
@@ -89,7 +91,7 @@ var reader = {
 	provider,
 	model: provider ? MODEL : null,
 	/** Why the last call failed, for the status line in the evaluator panel. Empty when the last call worked. */
-	error: () => lastError,
+	error: () => lastError$1,
 	/** Claude's reading of one sentence, or null when it is off, slow, unsure or failing. Never throws. */
 	async read(ctx) {
 		const c = await getClient();
@@ -113,19 +115,76 @@ var reader = {
 				maxRetries: 0
 			});
 			if (res.stop_reason !== "end_turn" || !res.parsed_output) return null;
-			lastError = "";
+			lastError$1 = "";
 			console.log(`second reader: ${Date.now() - started} ms, ${res.parsed_output.intent}`);
 			return res.parsed_output;
 		} catch (e) {
-			if (e instanceof Anthropic.AuthenticationError) lastError = "the key was rejected";
-			else if (e instanceof Anthropic.PermissionDeniedError) lastError = `this account has no access to ${MODEL}`;
-			else if (e instanceof Anthropic.NotFoundError) lastError = `model ${MODEL} was not found in ${provider === "bedrock" ? REGION : "this account"}`;
-			else if (e instanceof Anthropic.RateLimitError) lastError = "rate limited";
-			else if (e instanceof Anthropic.APIConnectionTimeoutError) lastError = `no answer within ${TIMEOUT_MS} ms`;
-			else if (e instanceof Anthropic.APIConnectionError) lastError = "could not reach the service";
-			else if (e instanceof Anthropic.APIError) lastError = `error ${e.status}: ${e.message}`;
-			else lastError = e.message;
-			console.error("second reader:", lastError);
+			if (e instanceof Anthropic.AuthenticationError) lastError$1 = "the key was rejected";
+			else if (e instanceof Anthropic.PermissionDeniedError) lastError$1 = `this account has no access to ${MODEL}`;
+			else if (e instanceof Anthropic.NotFoundError) lastError$1 = `model ${MODEL} was not found in ${provider === "bedrock" ? REGION$1 : "this account"}`;
+			else if (e instanceof Anthropic.RateLimitError) lastError$1 = "rate limited";
+			else if (e instanceof Anthropic.APIConnectionTimeoutError) lastError$1 = `no answer within ${TIMEOUT_MS} ms`;
+			else if (e instanceof Anthropic.APIConnectionError) lastError$1 = "could not reach the service";
+			else if (e instanceof Anthropic.APIError) lastError$1 = `error ${e.status}: ${e.message}`;
+			else lastError$1 = e.message;
+			console.error("second reader:", lastError$1);
+			return null;
+		}
+	}
+};
+// server/voice.ts
+var env = process.env;
+var REGION = env.AWS_REGION || env.AWS_DEFAULT_REGION || "us-east-1";
+var configured = env.DARZ_VOICE !== "off" && !!(env.AWS_ACCESS_KEY_ID || env.AWS_PROFILE);
+var VOICES = {
+	hi: {
+		VoiceId: "Kajal",
+		LanguageCode: "hi-IN"
+	},
+	en: {
+		VoiceId: "Kajal",
+		LanguageCode: "en-IN"
+	}
+};
+var client = null;
+var refused = false;
+var lastError = "";
+var esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+var calls = [];
+var allow = () => {
+	const now = Date.now();
+	while (calls.length && now - calls[0] > 6e4) calls.shift();
+	if (calls.length >= 120) return false;
+	calls.push(now);
+	return true;
+};
+var voice = {
+	get on() {
+		return configured && !refused;
+	},
+	error: () => lastError,
+	speaks: (lang) => lang in VOICES,
+	/** One line as MP3, or null (off, refused, too many, slow). Never throws. */
+	async speak(text, lang, slow) {
+		if (!voice.on || !VOICES[lang] || !text.trim() || !allow()) return null;
+		client ??= new PollyClient({ region: REGION });
+		const ssml = `<speak><prosody rate="${slow ? "90%" : "100%"}">${esc(text.slice(0, 600))}</prosody></speak>`;
+		try {
+			const out = await client.send(new SynthesizeSpeechCommand({
+				Engine: "neural",
+				OutputFormat: "mp3",
+				SampleRate: "24000",
+				TextType: "ssml",
+				Text: ssml,
+				...VOICES[lang]
+			}), { abortSignal: AbortSignal.timeout(4e3) });
+			lastError = "";
+			return out.AudioStream ? await out.AudioStream.transformToByteArray() : null;
+		} catch (e) {
+			const err = e;
+			lastError = `${err.name || "error"}: ${(err.message || "").slice(0, 160)}`;
+			if (err.name === "AccessDeniedException" || err.name === "UnrecognizedClientException" || err.name === "CredentialsProviderError") refused = true;
+			console.error("voice:", lastError);
 			return null;
 		}
 	}
@@ -1399,6 +1458,62 @@ function lev(a, b) {
 	return prev[B.length];
 }
 // src/lib/parse.ts
+var KEEP = new RegExp([
+	String.raw`\b(sa?hi+|sahee|theek|thik)\s*(hai|he|h|tha|hain)?\b`,
+	"सही",
+	"ठीक",
+	String.raw`\b(yahi|wahi|vahi|yehi)\b`,
+	"यही",
+	"वही",
+	String.raw`\b(hech|tech)\b`,
+	"हेच",
+	"तेच",
+	String.raw`\b(naya|nayi|naye|naveen|navin)\b`,
+	"नया",
+	"नई",
+	"नयी",
+	"नवीन",
+	String.raw`\bnew\b`,
+	String.raw`\b(likh|likho|likhiye|likh\s*do|lihaa?|liha)\b`,
+	"लिख",
+	"लिहा",
+	String.raw`\b(rakho|rakh\s*do)\b`,
+	"रखो",
+	String.raw`(update|badal|badlo|badli|change)\w*\s*(mat|nahi|na|nako|mut)\b`,
+	String.raw`\bmat\s+(update|badal|badlo|change)`,
+	String.raw`मत\s*बदल`,
+	String.raw`बदल\S*\s*(मत|नहीं|ना)`,
+	String.raw`बदलू\s*नको`,
+	String.raw`\bbadlu\s*nako\b`,
+	String.raw`don'?t\s*(change|update)`,
+	String.raw`\bno\s*change\b`,
+	String.raw`\bkeep\b`,
+	String.raw`\b(correct|right)\b`,
+	String.raw`\bbilkul\b`,
+	"बिल्कुल",
+	String.raw`\b(barobar|barabar)\b`,
+	"बरोबर"
+].join("|"), "i");
+var WRONG = new RegExp([
+	String.raw`\b(sa?hi+|theek|thik|barobar)\s*(nahi|nahin|nai|nahee)\b`,
+	String.raw`सही\s*नहीं`,
+	String.raw`ठीक\s*नहीं`,
+	String.raw`बरोबर\s*नाही`,
+	String.raw`\b(galat|galt|chuk|chukiche)\b`,
+	"गलत",
+	"ग़लत",
+	"चूक",
+	String.raw`\bwrong\b`,
+	String.raw`not\s*(right|correct)`
+].join("|"), "i");
+var PROGRESS = new RegExp([
+	String.raw`\b(kitne|kitni|kitna|kiti|how\s*many)\b.*\b(baa?ki|bache?|bachey|reh|rah[ei]?|hue|ho\s*gaye|left|done|remaining|rahile|zale|jhale)\b`,
+	String.raw`\b(baa?ki|bache?)\b.*\b(kitne|kitni|kiti|kaun|kon)\b`,
+	String.raw`\b(kaun|kon)\s*(baa?ki|bacha|bachi|bache|reh)`,
+	String.raw`(कितने|कितनी|किती).*(बाकी|बचे|रह|हुए|हो\s*गए|राहिले|झाले)`,
+	String.raw`(बाकी|बचे).*(कितने|कितनी|किती|कौन)`,
+	String.raw`कौन\s*(बाकी|बचा|बची|बचे)`
+].join("|"), "i");
 var UNIT_TAGS = [
 	"KILO",
 	"GRAM",
@@ -1507,6 +1622,7 @@ function readNumber(toks, i, tail = true) {
 }
 var round2 = (n) => Math.round(n * 100) / 100;
 function parseUtterance(text, hint) {
+	text = text.replace(/\b(don'?t|do\s+not)\b/gi, "mat");
 	const toks = tokenize(text);
 	const out = {
 		notes: [],
@@ -1644,6 +1760,11 @@ function parseUtterance(text, hint) {
 	if (/^\s*(ho|हो)[\s,.!]*((barobar|barabar|बरोबर|aahe|ahe|आहे)[\s,.!]*)*$/i.test(text.normalize("NFC"))) out.yes = true;
 	if (/(aal[ai]\s+nahi|आल[ाी]\s+नाही|did\s*n[o']?t\s+come|not\s+come|nahi[n]?\s+aa?y[aie]\b|नहीं\s+आ(या|ई|यी|ए)|\babsent\b|gair\s*haa?zir|गैर\s*हाज़?िर|अनुपस्थित|chhutti\s+par|छुट्टी\s+पर)/i.test(text.normalize("NFC"))) out.absent = true;
 	if (/(ho\s*ga?ya|हो\s*गया|that'?s\s*all)/i.test(text.normalize("NFC"))) out.done = true;
+	if (PROGRESS.test(text.normalize("NFC"))) out.progress = true;
+	if (WRONG.test(text.normalize("NFC"))) {
+		out.yes = false;
+		out.neg = true;
+	} else if (KEEP.test(text.normalize("NFC"))) out.keep = true;
 	if (/(next\s*week|agle\s*haft[ae]|अगले\s*हफ़?्ते|अगले\s*सप्ताह|नेक्स्ट\s*वीक)/i.test(text.normalize("NFC"))) out.followUp = "अगले हफ़्ते";
 	return out;
 }
@@ -1882,7 +2003,7 @@ function understood(view, text, roster = ROSTER) {
 	const numbers = p.weight !== void 0 || p.height !== void 0;
 	/** A sentence that opens a visit: no child chosen yet. */
 	const fresh = () => {
-		if (!named) return p.done || SMALL_TALK.test(t) || p.yes && !p.neg && words(t) <= 3;
+		if (!named) return p.done || !!p.progress || SMALL_TALK.test(t) || p.yes && !p.neg && words(t) <= 3;
 		if (p.weight !== void 0 && p.height !== void 0 || p.absent) return !unreadNumber(t, roster);
 		return strangers(t, roster) === 0;
 	};
@@ -1895,7 +2016,7 @@ function understood(view, text, roster = ROSTER) {
 			}
 			return parseUtterance(t, view.purpose)[view.purpose] !== void 0 || p.neg && named;
 		case "which": return !!pickCandidate(t, (view.draft.candidates || []).map(childById), ageOf(p));
-		case "check": return parseUtterance(t, view.field)[view.field] !== void 0 || p.neg && named;
+		case "check": return parseUtterance(t, view.field)[view.field] !== void 0 || p.neg && named || !!p.keep || p.yes && !p.neg;
 		case "confirm": return numbers || p.yes || p.neg || p.mentioned.length > 0;
 		case "result": return p.tomorrow || p.next || fresh();
 		default: return fresh();
@@ -1907,7 +2028,7 @@ var WAITING = {
 	weight: "the weight only",
 	height: "the height only",
 	which: "which of the listed children she means",
-	check: "the correct value, because the last one did not fit last month",
+	check: "whether to keep the number Darz heard (it is far from last month) or the correct number",
 	confirm: "yes or no to the read-back, or a correction",
 	result: "the next child, or that she is done"
 };
@@ -1990,6 +2111,10 @@ var state = () => ({
 	model: reader.model,
 	error: reader.error()
 });
+var voiceState = () => ({
+	on: voice.on,
+	error: voice.error()
+});
 var reads = [];
 var allowRead = () => {
 	const now = Date.now();
@@ -2014,7 +2139,8 @@ function health(_req, res) {
 		phone: false,
 		token: false,
 		host: "vercel",
-		reader: state()
+		reader: state(),
+		voice: voiceState()
 	});
 }
 /** What the app polls. There is no phone line on Vercel, so no shared records and no live calls: only the reader's state. */
@@ -2023,7 +2149,8 @@ function status(_req, res) {
 		records: [],
 		calls: [],
 		still: true,
-		reader: state()
+		reader: state(),
+		voice: voiceState()
 	});
 }
 async function read(req, res) {
@@ -2042,4 +2169,24 @@ async function read(req, res) {
 	const reading = await reader.read(contextFor(view, text, String(body.last || "").slice(0, 300)));
 	json(res, 200, { text: reading ? canonical(reading, view, void 0, text) : null });
 }
-export { health, read, status };
+/** One spoken line as MP3 in the natural voice. 204 when it is off, so the app uses the phone's voice. */
+async function speakLine(req, res) {
+	if (req.method !== "POST") return json(res, 405, { error: "POST only" });
+	let body;
+	try {
+		body = await bodyOf(req);
+	} catch {
+		return json(res, 400, { error: "bad json" });
+	}
+	const audio = await voice.speak(String(body.text || ""), String(body.lang || "hi"), !!body.slow);
+	if (!audio) {
+		res.statusCode = 204;
+		res.setHeader("X-Darz-Voice", voice.on ? "skipped" : "off");
+		return res.end();
+	}
+	res.statusCode = 200;
+	res.setHeader("Content-Type", "audio/mpeg");
+	res.setHeader("Cache-Control", "no-store");
+	res.end(Buffer.from(audio));
+}
+export { health, read, speakLine, status };

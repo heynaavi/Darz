@@ -147,6 +147,15 @@ const D: Record<string, [mr: string, en: string]> = {
   'बच्चों का रिकॉर्ड': ['बाळांच्या नोंदी', "children's records"],
   'ग्राम': ['ग्रॅम', 'g'],
   'आवाज़': ['आवाज', 'Voice'],
+  'हाँ, यही लिखो': ['हो, हेच लिहा', 'Yes, keep it'],
+  'नहीं आए': ['आली नाहीत', 'did not come'],
+  'आज नहीं आए': ['आज आली नाहीत', 'Did not come today'],
+  'आए तो छूकर दर्ज कीजिए': ['आली तर स्पर्श करून नोंदवा', 'If they come, tap to record'],
+  'अधूरा छोड़ा': ['अर्धवट राहिलं', 'Left half done'],
+  'यहीं से आगे': ['इथून पुढे', 'Carry on'],
+  'पक्का करेंगे': ['खात्री करू', 'will check'],
+  'पिछले महीने से बहुत अलग है। सही है तो “हाँ” कहिए, नहीं तो सही नंबर बोलिए।': ['मागच्या महिन्यापेक्षा खूप वेगळं आहे. बरोबर असेल तर “हो” म्हणा, नाहीतर बरोबर आकडा सांगा.', 'Very different from last month. Say “yes” if it is right, or say the correct number.'],
+  'हटाएँ': ['काढा', 'Remove'],
   'आज के सभी रिकॉर्ड मिटा दें?': ['आजच्या सगळ्या नोंदी पुसायच्या?', "Clear all of today's records?"],
 };
 
@@ -172,7 +181,9 @@ export function ageL(months: number): string {
 
 const pick = <A,>(hi: A, mr: A, en: A): A => { const l = lang(); return l === 'hi' ? hi : l === 'mr' ? mr : en; };
 /** Weight gained or lost since last month, as the chip on the result screen shows it. */
-export const gainL = (g: number): string => g > 0
+export const gainL = (g: number): string => g >= 1000
+  ? pick(`पिछले महीने से +${fmtKg(g)} किलो`, `मागच्या महिन्यापासून +${fmtKg(g)} किलो`, `+${fmtKg(g)} kg since last month`)
+  : g > 0
   ? pick(`पिछले महीने से +${g} ग्राम`, `मागच्या महिन्यापासून +${g} ग्रॅम`, `+${g} g since last month`)
   : g === 0 ? t('पिछले महीने से वज़न नहीं बढ़ा')
   : pick(`पिछले महीने से ${-g} ग्राम कम`, `मागच्या महिन्यापेक्षा ${-g} ग्रॅम कमी`, `${-g} g less than last month`);
@@ -185,6 +196,9 @@ export const fromL = (kg: string): string => pick(`${kg} से`, `${kg} पा�
 export const fineFromL = (kg: string): string => pick(`${kg} किलो से ठीक`, `${kg} किलोपासून ठीक`, `fine from ${kg} kg`);
 export const onlyL = (word: string): string => pick(`सिर्फ़ ${word} बोलिए`, `फक्त ${word} सांगा`, `Say only the ${word.toLowerCase()}`);
 export const againL = (word: string): string => pick(`${word} दोबारा बोलिए`, `${word} पुन्हा सांगा`, `Say the ${word.toLowerCase()} again`);
+/** The check screen's heading: is the number heard the right one? */
+export const sureL = (word: string, value: string, unit: string): string => pick(`${value} ${unit} सही है?`, `${value} ${unit} बरोबर आहे?`, `Is ${value} ${unit} right?`);
+const fmtKg = (g: number) => String(Math.round(g / 100) / 10);
 export const otherFineL = (word: string, value: string, unit: string): string => pick(`${word} ठीक है: ${value} ${unit}। `, `${word} बरोबर आहे: ${value} ${unit}. `, `${word} is fine: ${value} ${unit}. `);
 export const sameNameL = (n: number): string => pick(`इस नाम के ${n} बच्चे हैं।`, `या नावाची ${n} बाळं आहेत.`, `There are ${n} children with this name.`);
 export const sayThisL = (what: string): string => pick(`बोलिए: “${what}”`, `म्हणा: “${what}”`, `Say “${what}”`);

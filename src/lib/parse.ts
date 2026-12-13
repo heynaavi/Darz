@@ -29,7 +29,37 @@ export interface Parsed {
   feet?: boolean;
   /** "aaj nahi aaya": the child did not come today. */
   absent?: boolean;
+  /** "sahi hai", "naya hai", "update mat karo": keep the number Darz heard, it is right. */
+  keep?: boolean;
+  /** "kitne baaki hain?": how far the day has got. */
+  progress?: boolean;
 }
+
+// "What you heard is right": the answer to "last month it was 8.7, today I heard 12.8, shall I keep it?".
+// Spoken many ways: it is right, it is new, write this, do not change it.
+const KEEP = new RegExp([
+  String.raw`\b(sa?hi+|sahee|theek|thik)\s*(hai|he|h|tha|hain)?\b`, 'सही', 'ठीक',
+  String.raw`\b(yahi|wahi|vahi|yehi)\b`, 'यही', 'वही', String.raw`\b(hech|tech)\b`, 'हेच', 'तेच',
+  String.raw`\b(naya|nayi|naye|naveen|navin)\b`, 'नया', 'नई', 'नयी', 'नवीन', String.raw`\bnew\b`,
+  String.raw`\b(likh|likho|likhiye|likh\s*do|lihaa?|liha)\b`, 'लिख', 'लिहा',
+  String.raw`\b(rakho|rakh\s*do)\b`, 'रखो',
+  String.raw`(update|badal|badlo|badli|change)\w*\s*(mat|nahi|na|nako|mut)\b`, String.raw`\bmat\s+(update|badal|badlo|change)`,
+  String.raw`मत\s*बदल`, String.raw`बदल\S*\s*(मत|नहीं|ना)`, String.raw`बदलू\s*नको`, String.raw`\bbadlu\s*nako\b`,
+  String.raw`don'?t\s*(change|update)`, String.raw`\bno\s*change\b`, String.raw`\bkeep\b`,
+  String.raw`\b(correct|right)\b`, String.raw`\bbilkul\b`, 'बिल्कुल', String.raw`\b(barobar|barabar)\b`, 'बरोबर',
+].join('|'), 'i');
+// "It is not right": never a keep, even with "sahi" or "theek" in it.
+const WRONG = new RegExp([
+  String.raw`\b(sa?hi+|theek|thik|barobar)\s*(nahi|nahin|nai|nahee)\b`, String.raw`सही\s*नहीं`, String.raw`ठीक\s*नहीं`, String.raw`बरोबर\s*नाही`,
+  String.raw`\b(galat|galt|chuk|chukiche)\b`, 'गलत', 'ग़लत', 'चूक', String.raw`\bwrong\b`, String.raw`not\s*(right|correct)`,
+].join('|'), 'i');
+
+// "Kitne baaki hain?", "kaun bacha hai", "how many left", "किती राहिले".
+const PROGRESS = new RegExp([
+  String.raw`\b(kitne|kitni|kitna|kiti|how\s*many)\b.*\b(baa?ki|bache?|bachey|reh|rah[ei]?|hue|ho\s*gaye|left|done|remaining|rahile|zale|jhale)\b`,
+  String.raw`\b(baa?ki|bache?)\b.*\b(kitne|kitni|kiti|kaun|kon)\b`, String.raw`\b(kaun|kon)\s*(baa?ki|bacha|bachi|bache|reh)`,
+  String.raw`(कितने|कितनी|किती).*(बाकी|बचे|रह|हुए|हो\s*गए|राहिले|झाले)`, String.raw`(बाकी|बचे).*(कितने|कितनी|किती|कौन)`, String.raw`कौन\s*(बाकी|बचा|बची|बचे)`,
+].join('|'), 'i');
 
 const UNIT_TAGS: Tag[] = ['KILO', 'GRAM', 'CM', 'FEET', 'INCH', 'YEAR', 'MONTH', 'DAY', 'HUNDRED', 'THOUSAND', 'WAIT'];
 // Units that start a new quantity: a number in front of one of these is not the tail of the previous number.
@@ -101,6 +131,8 @@ export function readNumber(toks: Tok[], i: number, tail = true): { v: number; ne
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export function parseUtterance(text: string, hint?: Field): Parsed {
+  // English "don't" / "do not" would read as Hindi "do" (two): say it the Hindi way first.
+  text = text.replace(/\b(don'?t|do\s+not)\b/gi, 'mat');
   const toks = tokenize(text);
   const out: Parsed = {
     notes: [], low: [], mentioned: [],
@@ -206,6 +238,9 @@ export function parseUtterance(text: string, hint?: Field): Parsed {
   if (/^\s*(ho|हो)[\s,.!]*((barobar|barabar|बरोबर|aahe|ahe|आहे)[\s,.!]*)*$/i.test(text.normalize('NFC'))) out.yes = true;
   if (/(aal[ai]\s+nahi|आल[ाी]\s+नाही|did\s*n[o']?t\s+come|not\s+come|nahi[n]?\s+aa?y[aie]\b|नहीं\s+आ(या|ई|यी|ए)|\babsent\b|gair\s*haa?zir|गैर\s*हाज़?िर|अनुपस्थित|chhutti\s+par|छुट्टी\s+पर)/i.test(text.normalize('NFC'))) out.absent = true;
   if (/(ho\s*ga?ya|हो\s*गया|that'?s\s*all)/i.test(text.normalize('NFC'))) out.done = true;
+  if (PROGRESS.test(text.normalize('NFC'))) out.progress = true;
+  if (WRONG.test(text.normalize('NFC'))) { out.yes = false; out.neg = true; }
+  else if (KEEP.test(text.normalize('NFC'))) out.keep = true;
   if (/(next\s*week|agle\s*haft[ae]|अगले\s*हफ़?्ते|अगले\s*सप्ताह|नेक्स्ट\s*वीक)/i.test(text.normalize('NFC'))) out.followUp = 'अगले हफ़्ते';
   return out;
 }

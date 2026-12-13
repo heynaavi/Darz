@@ -6,22 +6,22 @@ import { ZONES } from '../lib/zones';
 import { showAge, fmt } from '../lib/numbers';
 import { speak, newToken, cancelVoice } from '../lib/speech';
 import { t, nm, ageL, dateL } from '../lib/tx';
+import { dayOf } from '../lib/progress';
 import { ChildFace, WorkerFace, Icon, Orb, useScreenIn } from '../ui/bits';
 
-export function Home({ toast, onSpeak, onChild, onDone, onProfile, onSummary }: {
+export function Home({ toast, onSpeak, onChild, onDone, onProfile, onSummary, onResume, onDropPending }: {
   toast?: string; onSpeak(): void; onChild(c: Child): void; onDone(c: Child): void; onProfile(): void; onSummary(): void;
+  onResume(): void; onDropPending(): void;
 }) {
   const ref = useScreenIn<HTMLDivElement>();
   const s = useStore();
   const recs = todays(s);
-  const done = ROSTER.filter((c) => recs.some((r) => r.childId === c.id));
-  const left = ROSTER.filter((c) => !recs.some((r) => r.childId === c.id));
+  const { done, away, left, next, pending } = dayOf(s);
   const count = (z: string) => recs.filter((r) => r.zone === z).length;
   const { calls } = usePhoneLine();
-  // Red-zone children she said she would refer tomorrow come first; otherwise the list's order.
   const owed = s.records.filter((r) => r.referral === 'tomorrow' && r.date < todayKey()).map((r) => r.childId);
-  const next = left.find((c) => owed.includes(c.id)) ?? left[0];
   const queue = left.filter((c) => c !== next);
+  const half = pending ? childById(pending.childId) : undefined;
 
   useEffect(() => {
     if (!toast) return;
@@ -54,6 +54,7 @@ export function Home({ toast, onSpeak, onChild, onDone, onProfile, onSummary }: 
           <span style={{ fontSize: 52, fontWeight: 800, lineHeight: 1, letterSpacing: '-0.02em' }}>{done.length}</span>
           <span style={{ fontSize: 22, fontWeight: 600, color: 'var(--ink3)' }}>/ {ROSTER.length}</span>
           <span className="muted" style={{ fontSize: 17 }}>{t('बच्चे हो गए')}</span>
+          {away.length > 0 && <span className="muted" style={{ fontSize: 15, marginLeft: 'auto' }}>{away.length} {t('नहीं आए')}</span>}
         </span>
         <span style={{ height: 8, borderRadius: 4, background: '#ECE8DF', overflow: 'hidden', display: 'block' }}>
           <span style={{ display: 'block', height: 8, borderRadius: 4, background: 'var(--ink)', width: `${(done.length / ROSTER.length) * 100}%`, transition: 'width .5s cubic-bezier(.2,.8,.2,1)' }} />
@@ -83,7 +84,25 @@ export function Home({ toast, onSpeak, onChild, onDone, onProfile, onSummary }: 
             </div>
           );
         })}
-        {next && (
+        {half && pending && (
+          <div className="card resume" data-in role="status">
+            <span className="label" style={{ color: 'var(--warn-deep, #8A5A00)' }}>{t('अधूरा छोड़ा')}</span>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <ChildFace id={half.id} sex={half.sex} size={44} />
+              <span style={{ flex: 1 }}>
+                <span className="name" style={{ display: 'block' }}>{nm(half)}</span>
+                <span className="sub" style={{ display: 'block' }}>
+                  {pending.weight !== undefined ? `${t('वज़न')} ${fmt(pending.weight)} ${t('किलो')}` : `${t('वज़न')} ${t('बाकी')}`} · {pending.height !== undefined ? `${t('लंबाई')} ${fmt(pending.height)} ${t('सेमी')}` : `${t('लंबाई')} ${t('बाकी')}`}
+                </span>
+              </span>
+            </span>
+            <span style={{ display: 'flex', gap: 10 }}>
+              <button className="chip press" style={{ flex: 1, minHeight: 48, fontSize: 17, fontWeight: 800, background: 'var(--ink)', color: '#fff' }} onClick={onResume}>{t('यहीं से आगे')}</button>
+              <button className="chip press" style={{ minHeight: 48, fontSize: 16 }} onClick={onDropPending}>{t('हटाएँ')}</button>
+            </span>
+          </div>
+        )}
+        {next && next.id !== pending?.childId && (
           <button className="card hero press" data-in onClick={() => onChild(next)} aria-label={`${t('अगला बच्चा')}: ${nm(next)}. ${t('छूकर बोलिए')}`}>
             <span className="label">{owed.includes(next.id) ? t('आज रेफ़र करना है') : t('अगला बच्चा')}</span>
             <span style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
@@ -105,6 +124,20 @@ export function Home({ toast, onSpeak, onChild, onDone, onProfile, onSummary }: 
                 <span style={{ flex: 1 }}>
                   <span className="name" style={{ display: 'block' }}>{nm(c)}</span>
                   <span className="sub" style={{ display: 'block' }}>{ageL(c.ageMonths)} · {t('पिछली बार')} {fmt(c.last.weight)} {t('किलो')}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+        {away.length > 0 && (
+          <div data-in style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <span className="label">{t('आज नहीं आए')} · {away.length}</span>
+            {away.map((c) => (
+              <button key={c.id} className="rowcard" onClick={() => onChild(c)} style={{ opacity: 0.75 }}>
+                <ChildFace id={c.id} sex={c.sex} size={42} />
+                <span style={{ flex: 1 }}>
+                  <span className="name" style={{ display: 'block' }}>{nm(c)}</span>
+                  <span className="sub" style={{ display: 'block' }}>{t('आए तो छूकर दर्ज कीजिए')}</span>
                 </span>
               </button>
             ))}

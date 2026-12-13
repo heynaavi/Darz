@@ -4,6 +4,7 @@ import { parseUtterance } from '../lib/parse';
 import { matchChild } from '../lib/match';
 import { chooseBest } from '../lib/choose';
 import { fmt } from '../lib/numbers';
+import { checkValue } from '../lib/growth';
 import { listen, speak, beep, pause, canListen, newToken, live, cancelVoice, type ListenHandle } from '../lib/speech';
 import { Icon, Orb, Pop, useScreenIn } from '../ui/bits';
 import type { Draft, Field, Sink } from '../types';
@@ -78,16 +79,25 @@ export function Listen({ purpose, draft, feed, onText, onCancel, setSink }: {
     const p = parseUtterance(text, hint);
     const m = child ? { child } : matchChild(text, ROSTER, { months: p.ageYearsOnly === undefined ? p.ageMonths : undefined, yearsOnly: p.ageYearsOnly });
     return {
+      kid: m.child,
       name: (m.child ? nm(m.child) : undefined) ?? (('candidates' in m && m.candidates.length > 1) ? m.candidates[0].nameHi.split(' ')[0] + '?' : undefined),
       weight: p.weight ?? (purpose === 'weight' ? undefined : draft.weight),
       height: p.height ?? (purpose === 'height' ? undefined : draft.height),
     };
   }, [text, child, draft, purpose]);
 
-  const rows: { key: 'name' | Field; icon: string; label: string; value?: string }[] = [
+  // Each number beside last month's, as she speaks: a change a month cannot explain shows in amber at once.
+  const versus = (f: Field, v?: number) => {
+    if (v === undefined || !seen.kid) return undefined;
+    const d = Math.round((v - seen.kid.last[f]) * (f === 'weight' ? 1000 : 10)) / (f === 'weight' ? 1000 : 10);
+    const ok = checkValue(seen.kid, f, v).ok;
+    const unit = f === 'weight' ? t('किलो') : t('सेमी');
+    return { ok, text: `${t('पिछली बार')} ${fmt(seen.kid.last[f])} ${unit}${d === 0 ? '' : ` · ${d > 0 ? '+' : '−'}${fmt(Math.abs(d))}`}` };
+  };
+  const rows: { key: 'name' | Field; icon: string; label: string; value?: string; vs?: { ok: boolean; text: string } }[] = [
     { key: 'name', icon: 'user', label: t('नाम'), value: seen.name },
-    { key: 'weight', icon: 'scale', label: t('वज़न'), value: seen.weight !== undefined ? `${fmt(seen.weight)} ${t('किलो')}` : undefined },
-    { key: 'height', icon: 'ruler', label: t('लंबाई'), value: seen.height !== undefined ? `${fmt(seen.height)} ${t('सेमी')}` : undefined },
+    { key: 'weight', icon: 'scale', label: t('वज़न'), value: seen.weight !== undefined ? `${fmt(seen.weight)} ${t('किलो')}` : undefined, vs: versus('weight', seen.weight) },
+    { key: 'height', icon: 'ruler', label: t('लंबाई'), value: seen.height !== undefined ? `${fmt(seen.height)} ${t('सेमी')}` : undefined, vs: versus('height', seen.height) },
   ];
   const waiting = phase === 'listening' || phase === 'prompt';
   const stuck = phase === 'retry' || phase === 'denied' || phase === 'nomic' || phase === 'offline' || phase === 'service' || phase === 'hardware';
@@ -128,8 +138,11 @@ export function Listen({ purpose, draft, feed, onText, onCancel, setSink }: {
               <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '13px 16px' }}>
                 <Icon name={r.icon} color={tone} weight={1.8} />
                 <span style={{ fontSize: 16, fontWeight: 600, color: tone, width: 56 }}>{r.label}</span>
-                <span style={{ flex: 1, fontSize: r.value ? 21 : 17, fontWeight: r.value ? 700 : 500, color: r.value ? 'var(--ink)' : tone }}>
-                  {r.value ?? (active && waiting ? t('सुन रही हूँ…') : '—')}
+                <span style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                  <span style={{ fontSize: r.value ? 21 : 17, fontWeight: r.value ? 700 : 500, color: r.value ? (r.vs && !r.vs.ok ? 'var(--warn, #B7791F)' : 'var(--ink)') : tone }}>
+                    {r.value ?? (active && waiting ? t('सुन रही हूँ…') : '—')}
+                  </span>
+                  {r.vs && <span style={{ fontSize: 13.5, fontWeight: 600, color: r.vs.ok ? 'var(--ink3)' : 'var(--warn, #B7791F)' }}>{r.vs.text}{r.vs.ok ? '' : ` · ${t('पक्का करेंगे')}`}</span>}
                 </span>
                 {r.value
                   ? <Pop show><span style={{ width: 26, height: 26, borderRadius: '50%', background: 'var(--ink)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon name="check" size={14} color="#fff" weight={3.2} /></span></Pop>

@@ -6,6 +6,7 @@
 // Keys are read from Vercel's own environment variables, never from the browser bundle.
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { reader } from './claude';
+import { voice } from './voice';
 import { understood, contextFor, canonical } from '../src/lib/reader';
 import type { View } from '../src/types';
 
@@ -18,6 +19,7 @@ const json = (res: ServerResponse, code: number, body: unknown) => {
   res.end(JSON.stringify(body));
 };
 const state = () => ({ on: reader.on, provider: reader.provider, model: reader.model, error: reader.error() });
+const voiceState = () => ({ on: voice.on, error: voice.error() });
 
 // The site is public and every reading is paid for, so each warm instance answers at most 40 a minute.
 const reads: number[] = [];
@@ -38,12 +40,12 @@ async function bodyOf(req: Req): Promise<Record<string, unknown>> {
 }
 
 export function health(_req: Req, res: ServerResponse) {
-  json(res, 200, { ok: true, phone: false, token: false, host: 'vercel', reader: state() });
+  json(res, 200, { ok: true, phone: false, token: false, host: 'vercel', reader: state(), voice: voiceState() });
 }
 
 /** What the app polls. There is no phone line on Vercel, so no shared records and no live calls: only the reader's state. */
 export function status(_req: Req, res: ServerResponse) {
-  json(res, 200, { records: [], calls: [], still: true, reader: state() });
+  json(res, 200, { records: [], calls: [], still: true, reader: state(), voice: voiceState() });
 }
 
 export async function read(req: Req, res: ServerResponse) {
@@ -57,4 +59,17 @@ export async function read(req: Req, res: ServerResponse) {
   if (understood(view, text)) return json(res, 200, { text: null });
   const reading = await reader.read(contextFor(view, text, String(body.last || '').slice(0, 300)));
   json(res, 200, { text: reading ? canonical(reading, view, undefined, text) : null });
+}
+
+/** One spoken line as MP3 in the natural voice. 204 when it is off, so the app uses the phone's voice. */
+export async function speakLine(req: Req, res: ServerResponse) {
+  if (req.method !== 'POST') return json(res, 405, { error: 'POST only' });
+  let body: Record<string, unknown>;
+  try { body = await bodyOf(req); } catch { return json(res, 400, { error: 'bad json' }); }
+  const audio = await voice.speak(String(body.text || ''), String(body.lang || 'hi'), !!body.slow);
+  if (!audio) { res.statusCode = 204; res.setHeader('X-Darz-Voice', voice.on ? 'skipped' : 'off'); return res.end(); }
+  res.statusCode = 200;
+  res.setHeader('Content-Type', 'audio/mpeg');
+  res.setHeader('Cache-Control', 'no-store');
+  res.end(Buffer.from(audio));
 }

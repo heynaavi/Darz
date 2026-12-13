@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { nextView, onVisit, onField, onCheck, onWhich, onCorrect, makeRecord, GIVE_UP_FIELD } from './lib/flow';
-import { store, today, useStore } from './lib/store';
+import { store, today, todays, useStore } from './lib/store';
+import { dayOf, progressLine } from './lib/progress';
+import { parseUtterance } from './lib/parse';
 import { cancelVoice, setSlow, setSpeechLang, beep, setVoiceChoice } from './lib/speech';
 import { T, firstIn, wantsLang } from './lib/lang';
 import { childById } from './data/roster';
@@ -29,7 +31,23 @@ export default function App() {
   setVoiceChoice(s.voice);
 
   const gen = useRef(0);
-  const go = (v: View) => { cancelVoice(); sink.current = null; gen.current++; setView(v); setN((x) => x + 1); };
+  const go = (v: View) => {
+    if (v.name === 'home') {
+      if (v.absent) store.markAway(v.absent);
+      // A visit left before it was saved, with a child and a number taken: keep it so she can finish it later.
+      const d = 'draft' in view ? view.draft : undefined;
+      if (d?.childId && (d.weight !== undefined || d.height !== undefined) && !todays(store.get()).some((r) => r.childId === d.childId))
+        store.setPending({ childId: d.childId, weight: d.weight, height: d.height, notes: d.notes, date: today() });
+    }
+    cancelVoice(); sink.current = null; gen.current++; setView(v); setN((x) => x + 1);
+  };
+  /** Picks up a half-done visit where she left it. */
+  const resume = () => {
+    const p = store.get().pending;
+    if (!p) return;
+    store.setPending(undefined);
+    go(nextView({ ...emptyDraft(p.childId), weight: p.weight, height: p.height, notes: p.notes }));
+  };
 
   /** The rules go first. A sentence they cannot use is shown to the second reader, when the server has one. */
   const read = (text: string): Promise<string> => (understood(view, text) ? Promise.resolve(text) : secondRead(text, view));
@@ -44,7 +62,11 @@ export default function App() {
   const advance = (d: Draft) => go(nextView(d));
   const setSink = (f: Sink | null) => { sink.current = f; };
 
-  const onVisitText = (text: string, draft: Draft) => withReader(text, (t) => go(onVisit(t, draft)));
+  const onVisitText = (text: string, draft: Draft) => {
+    // "Kitne baaki hain?" before a child is named: say where the day stands.
+    if (!draft.childId && parseUtterance(text).progress) return go({ name: 'home', line: progressLine(store.get().lang, dayOf(store.get())) });
+    withReader(text, (t) => go(onVisit(t, draft)));
+  };
   const onFieldText = (field: Field, text: string, draft: Draft) => withReader(text, (t) => go(onField(field, t, draft)));
   const onCheckText = (field: Field, text: string, draft: Draft) => withReader(text, (t) => go(onCheck(field, t, draft)));
   const onWhichText = (text: string, draft: Draft) => withReader(text, (t) => go(onWhich(t, draft)));
@@ -71,8 +93,9 @@ export default function App() {
   let screen;
   switch (view.name) {
     case 'home':
-      screen = <Home toast={s.lang === 'hi' || !view.toast ? view.toast : view.absent ? T[s.lang].absent(firstIn(s.lang, childById(view.absent)), childById(view.absent).sex) : T[s.lang].giveUpField} onSpeak={() => go({ name: 'listen', purpose: 'visit', draft: emptyDraft() })}
-        onChild={(c) => go({ name: 'listen', purpose: 'visit', draft: emptyDraft(c.id) })}
+      screen = <Home toast={view.line ? view.line : s.lang === 'hi' || !view.toast ? view.toast : view.absent ? T[s.lang].absent(firstIn(s.lang, childById(view.absent)), childById(view.absent).sex) : T[s.lang].giveUpField} onSpeak={() => go({ name: 'listen', purpose: 'visit', draft: emptyDraft() })}
+        onChild={(c) => (s.pending?.childId === c.id ? resume() : go({ name: 'listen', purpose: 'visit', draft: emptyDraft(c.id) }))}
+        onResume={resume} onDropPending={() => store.setPending(undefined)}
         onDone={(c) => go({ name: 'result', childId: c.id })}
         onProfile={() => go({ name: 'profile' })} onSummary={() => go({ name: 'summary' })} />;
       break;

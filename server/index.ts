@@ -12,6 +12,7 @@ import { Call, type CallStore } from '../src/lib/call';
 import { ROSTER } from '../src/data/roster';
 import type { Rec } from '../src/lib/store';
 import { reader } from './claude';
+import { voice as tts } from './voice';
 import { understood, contextFor, canonical } from '../src/lib/reader';
 import type { View } from '../src/types';
 import { isLang, localeOf, type Lang } from '../src/lib/lang';
@@ -217,7 +218,17 @@ const server = createServer(async (req, res) => {
   try {
     if (req.method === 'OPTIONS') return send(res, 204, '');
     const readerState = { on: reader.on, provider: reader.provider, model: reader.model, error: reader.error() };
-    if (path === '/api/health') return send(res, 200, JSON.stringify({ ok: true, phone: !!PUBLIC_URL, token: !!voiceToken(), reader: readerState }));
+    const voiceState = { on: tts.on, error: tts.error() };
+    if (path === '/api/health') return send(res, 200, JSON.stringify({ ok: true, phone: !!PUBLIC_URL, token: !!voiceToken(), reader: readerState, voice: voiceState }));
+    // A spoken line in the natural voice, for the app. 204 when it is off: the app then uses the phone's own voice.
+    if (path === '/api/speak' && req.method === 'POST') {
+      let body: { text?: string; lang?: string; slow?: boolean };
+      try { body = JSON.parse(await readBody(req)); } catch { return send(res, 400, JSON.stringify({ error: 'bad json' })); }
+      const audio = await tts.speak(String(body.text || ''), String(body.lang || 'hi'), !!body.slow);
+      if (!audio) { res.writeHead(204, { 'X-Darz-Voice': tts.on ? 'skipped' : 'off' }); return res.end(); }
+      res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store' });
+      return res.end(Buffer.from(audio));
+    }
     // The app's own second read: the same question the phone line asks, for a sentence typed or spoken in the browser.
     if (path === '/api/read' && req.method === 'POST') {
       if (!reader.on || !allowRead()) return send(res, 200, JSON.stringify({ text: null }));
@@ -240,7 +251,7 @@ const server = createServer(async (req, res) => {
     }
     if (path === '/api/state') {
       const calls = [...live.values()].filter((l) => Date.now() - l.at < 5 * 60_000);
-      return send(res, 200, JSON.stringify({ records: store.todays(), calls, reader: readerState }));
+      return send(res, 200, JSON.stringify({ records: store.todays(), calls, reader: readerState, voice: voiceState }));
     }
     if (path === '/api/token') {
       const t = voiceToken();

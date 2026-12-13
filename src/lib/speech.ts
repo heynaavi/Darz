@@ -1,5 +1,5 @@
-// Speech in and speech out, using what the browser already has. No keys, no server.
-// Listening: Chrome's speech recognition (needs internet). Speaking: the phone's own Hindi voice.
+// Speech in and speech out. Listening: Chrome's speech recognition (needs internet).
+// Speaking: a natural voice from the Darz server when it has one (Amazon Polly), else the phone's own voice.
 
 import { localeOf, type Lang } from './lang';
 
@@ -15,12 +15,14 @@ export function cancelVoice() {
   try { currentRec?.abort(); } catch { /* already stopped */ }
   currentRec = null;
   try { window.speechSynthesis?.cancel(); } catch { /* no synth */ }
+  stopClip();
 }
 
 /** Stop any sound and listening right now, but keep the current screen's work alive. */
 export function hush() {
   try { currentRec?.abort(); } catch { /* already stopped */ }
   try { window.speechSynthesis?.cancel(); } catch { /* no synth */ }
+  stopClip();
 }
 
 const SR = (): any => (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
@@ -178,8 +180,79 @@ export function forVoice(text: string): string {
   return SAY_AS.reduce((t, [from, to]) => t.replace(from, to), text);
 }
 
-/** Says one line of Hindi and resolves when it has finished (or when it clearly never will). */
-export function speak(text: string): Promise<void> {
+// ---------- the natural voice ----------
+// The server says whether it has one (see phone.ts). Lines are fetched as MP3 and kept, so a line said
+// twice ("ठीक है?", "अगला बच्चा, या बस?") plays at once the second time. Any failure: the phone's voice.
+let cloud = false;
+export const setCloudVoice = (on: boolean) => { cloud = on; };
+const CLOUD_LANGS: Lang[] = ['hi', 'en'];
+const clips = new Map<string, Promise<string | null>>();
+let player: HTMLAudioElement | null = null;
+let stopPlaying: (() => void) | null = null;
+function stopClip() { try { player?.pause(); } catch { /* nothing playing */ } stopPlaying?.(); stopPlaying = null; }
+
+const clipKey = (text: string) => `${speechLang}|${slow ? 1 : 0}|${text}`;
+function clip(text: string): Promise<string | null> {
+  const key = clipKey(text);
+  let p = clips.get(key);
+  if (!p) {
+    const ctl = new AbortController();
+    const t = window.setTimeout(() => ctl.abort(), 2500);
+    p = fetch('/api/speak', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, lang: speechLang, slow }), signal: ctl.signal })
+      .then(async (r) => {
+        window.clearTimeout(t);
+        if (r.status === 204 && r.headers.get('X-Darz-Voice') === 'off') cloud = false;
+        if (r.status !== 200) return null;
+        return URL.createObjectURL(await r.blob());
+      })
+      .catch(() => null);
+    p.then((u) => { if (!u) clips.delete(key); });
+    clips.set(key, p);
+  }
+  return p;
+}
+/** Fetches lines that are about to be said, together, so a read-back plays without gaps. */
+export function prefetchVoice(lines: string[]) {
+  if (!cloud || !CLOUD_LANGS.includes(speechLang)) return;
+  for (const l of lines) if (l) clip(speechLang === 'en' ? l : forVoice(l));
+}
+function play(url: string): Promise<boolean> {
+  player ??= new Audio();
+  const a = player;
+  return new Promise((resolve) => {
+    let done = false;
+    const end = (ok: boolean) => { if (done) return; done = true; a.onended = a.onerror = null; stopPlaying = null; resolve(ok); };
+    stopPlaying = () => end(true);
+    a.onended = () => end(true);
+    a.onerror = () => end(false);
+    a.src = url;
+    a.play().catch(() => end(false));
+  });
+}
+// Phones only let a page play sound after a tap. The first tap anywhere unlocks the player.
+if (typeof window !== 'undefined') {
+  const unlock = () => {
+    player ??= new Audio();
+    player.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
+    player.play().catch(() => undefined);
+  };
+  window.addEventListener('pointerdown', unlock, { once: true, capture: true });
+}
+
+/** Says one line and resolves when it has finished (or when it clearly never will). */
+export async function speak(text: string): Promise<void> {
+  if (!text) return;
+  if (cloud && CLOUD_LANGS.includes(speechLang)) {
+    const at = token;
+    const url = await clip(speechLang === 'en' ? text : forVoice(text));
+    if (at !== token) return;
+    if (url && (await play(url))) return;
+  }
+  return speakOnDevice(text);
+}
+
+/** The phone's own voice. */
+function speakOnDevice(text: string): Promise<void> {
   if (!canSpeak() || !text) return Promise.resolve();
   return new Promise((resolve) => {
     const u = new SpeechSynthesisUtterance(speechLang === 'en' ? text : forVoice(text));

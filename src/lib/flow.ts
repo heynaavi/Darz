@@ -97,6 +97,11 @@ export function onCheck(field: Field, text: string, draft: Draft): View {
   d.tries.check++;
   d.heard = text.trim();
   const v = p[field];
+  // "Sahi hai", "naya hai", "update mat karo": the number Darz heard is the right one. Keep it, do not ask again.
+  if (v === undefined && (p.keep || (p.yes && !p.neg))) {
+    d.accepted[field] = draft[field]!;
+    return nextView(d);
+  }
   if (v !== undefined) {
     // Said the same unusual number twice: she means it. Accept it rather than argue.
     if (Math.abs(v - draft[field]!) < 0.051) d.accepted[field] = v;

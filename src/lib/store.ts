@@ -20,15 +20,23 @@ export interface Rec {
   via?: 'app' | 'phone';
 }
 
-interface State { records: Rec[]; slow: boolean; lang: Lang; voice: Partial<Record<Lang, string>> }
+/** A visit she started and left before it was saved: a child chosen, a number or two taken. */
+export interface Pending { childId: string; weight?: number; height?: number; notes: string[]; date: string }
+
+interface State {
+  records: Rec[]; slow: boolean; lang: Lang; voice: Partial<Record<Lang, string>>;
+  /** Children she said did not come, by day. */
+  away: { childId: string; date: string }[];
+  pending?: Pending;
+}
 
 const KEY = 'darz.v1';
-const empty: State = { records: [], slow: true, lang: 'hi', voice: {} };
+const empty: State = { records: [], slow: true, lang: 'hi', voice: {}, away: [] };
 
 function read(): State {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) { const s = { ...empty, ...JSON.parse(raw) }; return isLang(s.lang) ? s : { ...s, lang: 'hi' }; }
+    if (raw) { const s = { ...empty, ...JSON.parse(raw) }; if (!Array.isArray(s.away)) s.away = []; return isLang(s.lang) ? s : { ...s, lang: 'hi' }; }
   } catch { /* private mode or bad data: start clean */ }
   return empty;
 }
@@ -49,7 +57,12 @@ export const store = {
   get: () => state,
   subscribe: (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; },
   save(rec: Rec) {
-    state = { ...state, records: [...state.records.filter((r) => !(r.childId === rec.childId && r.date === rec.date)), rec] };
+    state = {
+      ...state,
+      records: [...state.records.filter((r) => !(r.childId === rec.childId && r.date === rec.date)), rec],
+      away: state.away.filter((a) => !(a.childId === rec.childId && a.date === rec.date)),
+      pending: state.pending?.childId === rec.childId ? undefined : state.pending,
+    };
     emit();
   },
   setReferral(childId: string, referral: 'done' | 'tomorrow') {
@@ -74,6 +87,15 @@ export const store = {
   setLang(lang: Lang) { if (lang !== state.lang) { state = { ...state, lang }; emit(); } },
   /** The voice she picked for a language, by the name the device gives it. */
   setVoice(lang: Lang, name: string) { state = { ...state, voice: { ...state.voice, [lang]: name } }; emit(); },
+  /** "Aman aaj nahi aaya": not weighed today, and not counted as still to do. */
+  markAway(childId: string) {
+    const d = today();
+    if (state.away.some((a) => a.childId === childId && a.date === d)) return;
+    state = { ...state, away: [...state.away, { childId, date: d }], pending: state.pending?.childId === childId ? undefined : state.pending };
+    emit();
+  },
+  /** Keeps a visit she left half done, so the home screen can offer to finish it. */
+  setPending(p: Pending | undefined) { state = { ...state, pending: p }; emit(); },
   reset() { state = { ...empty, slow: state.slow, lang: state.lang, voice: state.voice }; emit(); },
 };
 

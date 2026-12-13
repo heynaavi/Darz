@@ -8,7 +8,7 @@ import { store, useStore, today } from '../lib/store';
 import { T } from '../lib/lang';
 import { ZONES } from '../lib/zones';
 import { gainLine, resultLine } from '../lib/say';
-import { listen, speak, beep, buzz, canListen, newToken, live, cancelVoice, hush } from '../lib/speech';
+import { listen, speak, beep, buzz, canListen, newToken, live, cancelVoice, hush, prefetchVoice } from '../lib/speech';
 import { ChildFace, Icon, Orb, reduceMotion, useScreenIn } from '../ui/bits';
 import { t, nm, gainL, whoL, fromL, fineFromL } from '../lib/tx';
 import type { Sink } from '../types';
@@ -64,7 +64,9 @@ export function Result({ childId, onNext, onDone, onVisit, setSink }: {
     (async () => {
       beep(rec.zone === 'green' ? 'ok' : 'warn');
       if (rec.zone === 'red') buzz([120, 80, 120, 80, 240]);
-      await speak(lang === 'hi' ? [z.say(first), gainLine(child, rec.weight)].filter(Boolean).join(' ') : resultLine(rec, lang));
+      const said = lang === 'hi' ? [z.say(first), gainLine(child, rec.weight)].filter(Boolean).join(' ') : resultLine(rec, lang);
+      prefetchVoice([said, T[lang].tailNext]);
+      await speak(said);
       if (!live(t) || fed) return;
       await speak(T[lang].tailNext);
       if (!live(t) || fed) return;

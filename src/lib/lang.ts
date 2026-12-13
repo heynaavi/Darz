@@ -195,7 +195,7 @@ const HI: Lines = {
   },
   whichSame: (count, first, sex, tags) => `इस नाम के ${HI_NUM[count]} बच्चे हैं। ${sex === 'F' ? 'कौन सी' : 'कौन सा'} ${first}? ${tags.join(', या ')}?`,
   whichOther: (names) => `किस बच्चे का रिकॉर्ड है? ${names.join(', या ')}?`,
-  check: (f, last, now) => { const w = f === 'weight' ? 'वज़न' : 'लंबाई'; return `पिछले महीने ${w} ${last} था। आज ${now} सुन रही हूँ। सही ${w} बोलिए।`; },
+  check: (f, last, now) => { const w = f === 'weight' ? 'वज़न' : 'लंबाई'; return `पिछले महीने ${w} ${last} था, आज ${now} सुना। यही लिखूँ? नहीं तो सही ${w} बोलिए।`; },
   readBack: (name, age, weight, height, notes, already) => [
     `${name}, ${age}।`, `वज़न: ${weight}।`, `लंबाई: ${height}।`,
     ...(notes.length ? [notes.join('। ') + '।'] : []),
@@ -258,8 +258,8 @@ const MR: Lines = {
   whichSame: (count, first, sex, tags) => `या नावाची ${MR_NUM[count]} बाळं आहेत. ${sex === 'F' ? 'कोणती' : 'कोणता'} ${first}? ${tags.join(', की ')}?`,
   whichOther: (names) => `कोणत्या बाळाची नोंद आहे? ${names.join(', की ')}?`,
   check: (f, last, now) => (f === 'weight'
-    ? `मागच्या महिन्यात वजन ${last} होतं. आज ${now} ऐकू आलं. बरोबर वजन सांगा.`
-    : `मागच्या महिन्यात उंची ${last} होती. आज ${now} ऐकू आली. बरोबर उंची सांगा.`),
+    ? `मागच्या महिन्यात वजन ${last} होतं, आज ${now} ऐकलं. हेच लिहू? नाहीतर बरोबर वजन सांगा.`
+    : `मागच्या महिन्यात उंची ${last} होती, आज ${now} ऐकली. हेच लिहू? नाहीतर बरोबर उंची सांगा.`),
   readBack: (name, age, weight, height, notes, already) => [
     `${name}, ${age}.`, `वजन: ${weight}.`, `उंची: ${height}.`,
     ...(notes.length ? [notes.join('. ') + '.'] : []),
@@ -321,7 +321,7 @@ const EN: Lines = {
   },
   whichSame: (count, first, _sex, tags) => `There are ${EN_ONES[count] ?? count} children called ${first}. Which ${first}? ${tags.join(', or ')}?`,
   whichOther: (names) => `Which child is this for? ${names.join(', or ')}?`,
-  check: (f, last, now) => `Last month the ${f} was ${last}. Today I heard ${now}. Say the correct ${f}.`,
+  check: (f, last, now) => `Last month the ${f} was ${last}. Today I heard ${now}. Shall I keep it? If not, say the correct ${f}.`,
   readBack: (name, age, weight, height, notes, already) => [
     `${name}, ${age}.`, `Weight: ${weight}.`, `Height: ${height}.`,
     ...(notes.length ? [notes.join('. ') + '.'] : []),

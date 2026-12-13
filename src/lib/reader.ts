@@ -74,7 +74,7 @@ export function understood(view: View, text: string, roster: Child[] = ROSTER): 
   const numbers = p.weight !== undefined || p.height !== undefined;
   /** A sentence that opens a visit: no child chosen yet. */
   const fresh = () => {
-    if (!named) return p.done || SMALL_TALK.test(t) || (p.yes && !p.neg && words(t) <= 3);
+    if (!named) return p.done || !!p.progress || SMALL_TALK.test(t) || (p.yes && !p.neg && words(t) <= 3);
     // Both numbers found, or the child did not come: nothing more to learn. Otherwise it is understood
     // only when no word went past the rules ("Ravi", "Ravi tera kilo"), so a half-read sentence gets a second look.
     if ((p.weight !== undefined && p.height !== undefined) || p.absent) return !unreadNumber(t, roster);
@@ -94,7 +94,7 @@ export function understood(view: View, text: string, roster: Child[] = ROSTER): 
     case 'which':
       return !!pickCandidate(t, (view.draft.candidates || []).map(childById), ageOf(p));
     case 'check':
-      return parseUtterance(t, view.field)[view.field] !== undefined || (p.neg && named);
+      return parseUtterance(t, view.field)[view.field] !== undefined || (p.neg && named) || !!p.keep || (p.yes && !p.neg);
     case 'confirm':
       return numbers || p.yes || p.neg || p.mentioned.length > 0;
     case 'result':
@@ -111,7 +111,7 @@ const WAITING: Record<string, string> = {
   weight: 'the weight only',
   height: 'the height only',
   which: 'which of the listed children she means',
-  check: 'the correct value, because the last one did not fit last month',
+  check: 'whether to keep the number Darz heard (it is far from last month) or the correct number',
   confirm: 'yes or no to the read-back, or a correction',
   result: 'the next child, or that she is done',
 };

@@ -3,7 +3,7 @@ import { childById } from '../data/roster';
 import { parseUtterance } from '../lib/parse';
 import { namesAnother } from '../lib/flow';
 import { fmt, sayAge, sayHeight, sayWeight, showAge } from '../lib/numbers';
-import { listen, speak, beep, canListen, newToken, live, cancelVoice, hush } from '../lib/speech';
+import { listen, speak, beep, canListen, newToken, live, cancelVoice, hush, prefetchVoice } from '../lib/speech';
 import { ChildFace, Icon, Orb, useScreenIn } from '../ui/bits';
 import type { Draft, Field, Sink } from '../types';
 import { useLang } from '../lib/store';
@@ -79,6 +79,7 @@ export function Confirm({ draft, onYes, onCorrect, onFix, onCancel, setSink, rea
       const rb = readBackParts(draft, lang);
       const segs: [typeof hl, string][] = [['name', rb.name], ['weight', rb.weight], ['height', rb.height]];
       if (rb.notes) segs.push(['notes', rb.notes]);
+      prefetchVoice([...segs.map((x) => x[1]), rb.ask]);
       for (const [h, line] of segs) {
         setHl(h);
         await speak(line);
