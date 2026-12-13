@@ -393,3 +393,7 @@ table.form td { padding: 11px 8px; border-bottom: 1px solid var(--line); font-we
 .tk-voice.live .w, .tk-state.live .w { color: #B4B0A6; transition: color 0.16s ease; }
 .tk-voice.live .w.on, .tk-state.live .w.on { color: var(--ink); }
 @media (prefers-reduced-motion: reduce) { .tk-voice.live .w, .tk-state.live .w { transition: none; } }
+
+/* Tapping Darz's line says it again. */
+.tk-voice > span[role='button'] { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.tk-voice > span[role='button']:active { background: #F6F3EC; }

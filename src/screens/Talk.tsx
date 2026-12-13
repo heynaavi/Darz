@@ -28,7 +28,7 @@ const HELP: Record<Problem, string> = {
   denied: 'माइक की इजाज़त नहीं मिली। ब्राउज़र में माइक चालू कीजिए, या लिखकर बताइए।',
   nomic: 'इस ब्राउज़र में सुनना नहीं चलता। Chrome में खोलिए, या लिखकर बताइए।',
   offline: 'नेटवर्क नहीं है, इसलिए अभी सुन नहीं सकती। लिखकर बताइए।',
-  mute: 'मेरी आवाज़ नहीं निकल पाई। फ़ोन की आवाज़ बढ़ाइए।',
+  mute: 'मेरी आवाज़ नहीं निकल पाई। फ़ोन की आवाज़ बढ़ाकर मेरी बात को छुइए।',
 };
 
 // What she can say, in the language the screen is in. A tap says it for her.
@@ -151,6 +151,18 @@ export function Talk({ memo, feed, setSink, onProfile, onSummary }: {
     }
     if (o.stop || !voice.current) { setPhase('idle'); return; }
     listenOnce(true);
+  };
+
+  /** Darz says its line again when she taps it: inside a tap, phones always let sound play. */
+  const again = async (line: string) => {
+    const tk = newToken();
+    hush();
+    setPhase('speaking');
+    setSpoken({ line, word: -1 });
+    await speak(line, (i) => { if (i >= 0) setSpoken({ line, word: i }); });
+    if (!live(tk)) { setSpoken(null); return; }
+    setSpoken(null);
+    if (voice.current) listenOnce(true); else setPhase('idle');
   };
 
   /** One sentence from her, spoken, typed or tapped. `shown` is what the thread shows when it differs (a button's label). */
@@ -313,7 +325,7 @@ export function Talk({ memo, feed, setSink, onProfile, onSummary }: {
 
           {now?.said && <div key={now.id} className="tk-said">“{now.said}”</div>}
           {now?.out.map((i) => <Card key={i.id} i={i} rec={i.k === 'record' ? s.records.find((r) => r.childId === i.childId && r.date === i.date) : undefined} lang={lang} onRefer={refer} onSummary={onSummary} />)}
-          {now?.darz && phase !== 'thinking' && <div key={now.id + 'd'} className={'tk-voice' + (spoken && now.darz.includes(spoken.line) ? ' live' : '')}><i className="tk-me" aria-hidden>द</i><span><Said text={now.darz} spoken={spoken} /></span></div>}
+          {now?.darz && phase !== 'thinking' && <div key={now.id + 'd'} className={'tk-voice' + (spoken && now.darz.includes(spoken.line) ? ' live' : '')}><i className="tk-me" aria-hidden>द</i><span role="button" tabIndex={0} title={t('फिर से सुनिए')} onClick={() => void again(now.darz!)} onKeyDown={(e) => { if (e.key === 'Enter') void again(now.darz!); }}><Said text={now.darz} spoken={spoken} /></span></div>}
 
           {quietDay && !st.open && phase === 'idle' && (
             <div className="tk-hello">

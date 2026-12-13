@@ -155,6 +155,28 @@ function audio(): AudioContext | null {
   return ctx;
 }
 
+/**
+ * Playback has its own audio context, apart from the one that meters the microphone: on iPhones a context that
+ * carried the microphone can stay stalled, or play through the earpiece, after the microphone stops.
+ */
+let outCtx: AudioContext | null = null;
+function out(): AudioContext | null {
+  const AC = (window as any).AudioContext || (window as any).webkitAudioContext;
+  if (!AC) return null;
+  if (outCtx && outCtx.state === 'closed') outCtx = null;
+  outCtx = outCtx || new AC();
+  if (outCtx!.state !== 'running') outCtx!.resume().catch(() => undefined);
+  return outCtx;
+}
+
+/**
+ * iPhones (iOS 17+) let a page say what its sound is for. "playback" plays through the loudspeaker even when the
+ * side switch is on silent; "play-and-record" is needed while the microphone is open. Elsewhere this does nothing.
+ */
+function session(type: 'playback' | 'play-and-record') {
+  try { const s = (navigator as any).audioSession; if (s && s.type !== type) s.type = type; } catch { /* not this browser */ }
+}
+
 const RECORD_TYPES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
 
 /**
@@ -180,6 +202,8 @@ function listenCloud(onInterim: (t: string) => void, onSound?: (on: boolean) => 
       onLevel?.(0);
       try { src?.disconnect(); } catch { /* gone */ }
       stream?.getTracks().forEach((t) => t.stop());
+      // Back to the loudspeaker for Darz's answer.
+      session('playback');
       onSound?.(false);
       if (currentRec === handle) currentRec = null;
     };
@@ -193,6 +217,7 @@ function listenCloud(onInterim: (t: string) => void, onSound?: (on: boolean) => 
 
     (async () => {
       try {
+        session('play-and-record');
         stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
       } catch (e) {
         const n = (e as Error).name;
@@ -357,6 +382,8 @@ const useCloud = () => cloudVoiceFor(speechLang) && (!chosen[speechLang] || chos
 interface Clip { buf: AudioBuffer | null; bytes: ArrayBuffer; marks: number[] }
 const clips = new Map<string, Promise<Clip | null>>();
 let player: HTMLAudioElement | null = null;
+/** Which way the last line actually played, for the evaluator panel. */
+let playedVia: 'context' | 'element' = 'context';
 let stopPlaying: (() => void) | null = null;
 function stopClip() { try { player?.pause(); } catch { /* nothing playing */ } stopPlaying?.(); stopPlaying = null; }
 
@@ -375,9 +402,14 @@ function clip(text: string): Promise<Clip | null> {
         const marks = (r.headers.get('X-Darz-Marks') || '').split(',').map(Number).filter((n) => Number.isFinite(n));
         const bytes = await r.arrayBuffer();
         let buf: AudioBuffer | null = null;
-        const c = audio();
+        const c = out();
         // decodeAudioData takes the buffer away from us, so it decodes a copy and the MP3 stays for the fallback.
-        if (c) buf = await new Promise<AudioBuffer | null>((ok) => { try { c.decodeAudioData(bytes.slice(0), (b) => ok(b), () => ok(null)); } catch { ok(null); } });
+        // Some phones never answer it; after 2 s the audio element plays the MP3 instead.
+        if (c) buf = await new Promise<AudioBuffer | null>((ok) => {
+          const t2 = window.setTimeout(() => ok(null), 2000);
+          const done = (b: AudioBuffer | null) => { window.clearTimeout(t2); ok(b); };
+          try { const r = c.decodeAudioData(bytes.slice(0), (b) => done(b), () => done(null)); (r as any)?.catch?.(() => done(null)); } catch { done(null); }
+        });
         return { buf, bytes, marks };
       })
       .catch(() => null);
@@ -425,46 +457,91 @@ function follow(words: string[], times: number[], now: () => number, onWord?: On
 }
 
 /**
- * Plays a fetched line. Through the audio context first: it is the one the start and stop tones use, so if she hears
- * the tones she hears Darz, and Safari and iPhones do not block it once a tap has woken it. The old audio element
- * is the fallback. Resolves 'ok' when it played to the end, 'stopped' when we cut it, otherwise why it would not play.
+ * Plays a fetched line, and never hangs. Through the playback audio context first; if it does not start, or its
+ * clock stops, the audio element plays the MP3; each is watched. Resolves 'ok' when it played to the end,
+ * 'stopped' when we cut it, otherwise why neither would play ('stalled', 'blocked', 'error').
  */
 async function play(c: Clip, words: string[], onWord?: OnWord): Promise<string> {
-  const ac = audio();
+  session('playback');
+  const ac = out();
   if (ac && c.buf) {
-    if (ac.state !== 'running') { try { await Promise.race([ac.resume(), pause(400)]); } catch { /* try the element */ } }
+    if (ac.state !== 'running') { try { await Promise.race([ac.resume(), pause(500)]); } catch { /* try the element */ } }
     if (ac.state === 'running') {
-      return new Promise((resolve) => {
-        const src = ac.createBufferSource();
-        src.buffer = c.buf;
-        const gain = ac.createGain();
-        gain.gain.value = 1.25;
-        const comp = ac.createDynamicsCompressor();
-        src.connect(gain).connect(comp).connect(ac.destination);
-        const t0 = ac.currentTime + 0.02;
-        const times = timings(words, c.marks, c.buf!.duration * 1000);
-        let unfollow = () => undefined as void;
-        let done = false;
-        const end = (r: string) => { if (done) return; done = true; unfollow(); onWord?.(-1); stopPlaying = null; resolve(r); };
-        stopPlaying = () => { try { src.stop(); } catch { /* not started */ } end('stopped'); };
-        src.onended = () => end('ok');
-        try { src.start(t0); } catch { end('error'); return; }
-        unfollow = follow(words, times, () => (ac.currentTime - t0) * 1000, onWord);
-      });
+      const r = await viaContext(ac, c.buf, c.marks, words, onWord);
+      if (r !== 'stalled') return r;
     }
   }
-  // The audio element, with the same words lit against its own clock.
+  return viaElement(c, words, onWord);
+}
+
+function viaContext(ac: AudioContext, buf: AudioBuffer, marks: number[], words: string[], onWord?: OnWord): Promise<string> {
+  return new Promise((resolve) => {
+    const src = ac.createBufferSource();
+    src.buffer = buf;
+    const gain = ac.createGain();
+    gain.gain.value = 1.25;
+    const comp = ac.createDynamicsCompressor();
+    src.connect(gain).connect(comp).connect(ac.destination);
+    const t0 = ac.currentTime + 0.02;
+    const times = timings(words, marks, buf.duration * 1000);
+    let unfollow = () => undefined as void;
+    let done = false;
+    const timers: number[] = [];
+    const end = (r: string) => {
+      if (done) return;
+      done = true;
+      timers.forEach((t) => window.clearTimeout(t));
+      unfollow();
+      if (r !== 'stalled') onWord?.(-1);
+      stopPlaying = null;
+      if (r !== 'ok') { try { src.onended = null; src.stop(); } catch { /* not started */ } }
+      resolve(r);
+    };
+    stopPlaying = () => end('stopped');
+    src.onended = () => end('ok');
+    playedVia = 'context';
+    try { src.start(t0); } catch { end('stalled'); return; }
+    unfollow = follow(words, times, () => (ac.currentTime - t0) * 1000, onWord);
+    // If the context's clock has not moved after 0.8 s, it is not really playing.
+    const at = ac.currentTime;
+    timers.push(window.setTimeout(() => { if (ac.currentTime - at < 0.2 || ac.state !== 'running') end('stalled'); }, 800));
+    // And it never runs past the line's length.
+    timers.push(window.setTimeout(() => end('ok'), buf.duration * 1000 + 2000));
+  });
+}
+
+function viaElement(c: Clip, words: string[], onWord?: OnWord): Promise<string> {
   player ??= new Audio();
   const a = player;
   const url = URL.createObjectURL(new Blob([c.bytes], { type: 'audio/mpeg' }));
   return new Promise((resolve) => {
     let done = false;
     let unfollow = () => undefined as void;
-    const end = (r: string) => { if (done) return; done = true; unfollow(); onWord?.(-1); a.onended = a.onerror = a.onplaying = null; stopPlaying = null; URL.revokeObjectURL(url); resolve(r); };
+    const timers: number[] = [];
+    const end = (r: string) => {
+      if (done) return;
+      done = true;
+      timers.forEach((t) => window.clearTimeout(t));
+      unfollow();
+      onWord?.(-1);
+      a.onended = a.onerror = a.onplaying = null;
+      if (r !== 'ok') { try { a.pause(); } catch { /* idle */ } }
+      stopPlaying = null;
+      URL.revokeObjectURL(url);
+      resolve(r);
+    };
     stopPlaying = () => end('stopped');
     a.onended = () => end('ok');
     a.onerror = () => end('error');
-    a.onplaying = () => { unfollow(); unfollow = follow(words, timings(words, c.marks, (a.duration || 3) * 1000), () => a.currentTime * 1000, onWord); };
+    a.onplaying = () => {
+      playedVia = 'element';
+      unfollow();
+      const ms = (a.duration && Number.isFinite(a.duration) ? a.duration : 4) * 1000;
+      unfollow = follow(words, timings(words, c.marks, ms), () => a.currentTime * 1000, onWord);
+      timers.push(window.setTimeout(() => end('ok'), ms + 2000));
+    };
+    // Not started within 2.5 s: it is not going to.
+    timers.push(window.setTimeout(() => { if (a.paused || a.currentTime === 0) end('stalled'); }, 2500));
     a.src = url;
     a.play().catch((e) => end((e as Error)?.name === 'NotAllowedError' ? 'blocked' : 'error'));
   });
@@ -474,7 +551,9 @@ async function play(c: Clip, words: string[], onWord?: OnWord): Promise<string> 
 let warmed = false;
 export function unlockSound() {
   try {
-    const c = audio();
+    session('playback');
+    audio();
+    const c = out();
     if (c) {
       // A single silent sample, played inside the tap, is what fully wakes an iPhone's audio.
       const b = c.createBuffer(1, 1, 22050);
@@ -517,9 +596,8 @@ export async function speak(text: string, onWord?: OnWord): Promise<void> {
     if (at !== token) return;
     if (c) {
       const waited = Date.now() - t0;
-      const via = c.buf && audio()?.state === 'running' ? 'context' : 'element';
       const r = await play(c, words, onWord);
-      if (r === 'ok') { told({ how: 'natural', ms: waited, via }); return; }
+      if (r === 'ok') { told({ how: 'natural', ms: waited, via: playedVia }); return; }
       if (r === 'stopped') return;
       why = 'play-' + r;
     } else why = 'fetch-failed';
@@ -574,7 +652,8 @@ let ctx: AudioContext | null = null;
 /** Short tones so she knows the state without looking: listening started, stopped, saved, problem. */
 export function beep(kind: 'start' | 'stop' | 'ok' | 'warn') {
   try {
-    const c = audio();
+    if (kind !== 'start') session('playback');
+    const c = out();
     if (!c) return;
     const notes = { start: [660, 880], stop: [660, 520], ok: [660, 990], warn: [330, 280] }[kind];
     notes.forEach((f, i) => {
