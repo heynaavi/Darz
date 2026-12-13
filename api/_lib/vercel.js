@@ -149,6 +149,7 @@ var VOICES = {
 var client = null;
 var refused = false;
 var lastError = "";
+var lastKind = "";
 var esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 var calls = [];
 var allow = () => {
@@ -163,6 +164,8 @@ var voice = {
 		return configured && !refused;
 	},
 	error: () => lastError,
+	/** Only the kind of the last failure ("AccessDeniedException"), safe to show anyone. */
+	kind: () => lastKind,
 	speaks: (lang) => lang in VOICES,
 	/** One line as MP3, or null (off, refused, too many, slow). Never throws. */
 	async speak(text, lang, slow) {
@@ -182,7 +185,8 @@ var voice = {
 			return out.AudioStream ? await out.AudioStream.transformToByteArray() : null;
 		} catch (e) {
 			const err = e;
-			lastError = `${err.name || "error"}: ${(err.message || "").slice(0, 160)}`;
+			lastKind = err.name || "error";
+			lastError = `${lastKind}: ${(err.message || "").slice(0, 160)}`;
 			if (err.name === "AccessDeniedException" || err.name === "UnrecognizedClientException" || err.name === "CredentialsProviderError") refused = true;
 			console.error("voice:", lastError);
 			return null;
@@ -2181,7 +2185,7 @@ async function speakLine(req, res) {
 	const audio = await voice.speak(String(body.text || ""), String(body.lang || "hi"), !!body.slow);
 	if (!audio) {
 		res.statusCode = 204;
-		res.setHeader("X-Darz-Voice", voice.on ? "skipped" : "off");
+		res.setHeader("X-Darz-Voice", `${voice.on ? "skipped" : "off"}${voice.kind() ? `; ${voice.kind()}` : ""}`);
 		return res.end();
 	}
 	res.statusCode = 200;

@@ -16,6 +16,7 @@ const VOICES: Record<string, { VoiceId: 'Kajal'; LanguageCode: 'hi-IN' | 'en-IN'
 let client: PollyClient | null = null;
 let refused = false;
 let lastError = '';
+let lastKind = '';
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 // Every clip is paid for and the site is public: at most 120 a minute per running copy.
@@ -31,6 +32,8 @@ const allow = () => {
 export const voice = {
   get on() { return configured && !refused; },
   error: () => lastError,
+  /** Only the kind of the last failure ("AccessDeniedException"), safe to show anyone. */
+  kind: () => lastKind,
   speaks: (lang: string) => lang in VOICES,
 
   /** One line as MP3, or null (off, refused, too many, slow). Never throws. */
@@ -46,7 +49,8 @@ export const voice = {
       return out.AudioStream ? await out.AudioStream.transformToByteArray() : null;
     } catch (e) {
       const err = e as { name?: string; message?: string };
-      lastError = `${err.name || 'error'}: ${(err.message || '').slice(0, 160)}`;
+      lastKind = err.name || 'error';
+      lastError = `${lastKind}: ${(err.message || '').slice(0, 160)}`;
       if (err.name === 'AccessDeniedException' || err.name === 'UnrecognizedClientException' || err.name === 'CredentialsProviderError') refused = true;
       console.error('voice:', lastError);
       return null;

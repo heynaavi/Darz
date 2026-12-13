@@ -201,7 +201,7 @@ function clip(text: string): Promise<string | null> {
     p = fetch('/api/speak', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, lang: speechLang, slow }), signal: ctl.signal })
       .then(async (r) => {
         window.clearTimeout(t);
-        if (r.status === 204 && r.headers.get('X-Darz-Voice') === 'off') cloud = false;
+        if (r.status === 204 && (r.headers.get('X-Darz-Voice') || '').startsWith('off')) cloud = false;
         if (r.status !== 200) return null;
         return URL.createObjectURL(await r.blob());
       })
