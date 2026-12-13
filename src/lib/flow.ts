@@ -4,7 +4,7 @@ import { ROSTER, childById, type Child } from '../data/roster';
 import { parseUtterance, type Parsed } from './parse';
 import { matchChild, pickCandidate } from './match';
 import { assess, checkValue } from './growth';
-import type { Draft, Field, View } from '../types';
+import { emptyDraft, type Draft, type Field, type View } from '../types';
 import type { Rec } from './store';
 
 export const FIELDS: Field[] = ['weight', 'height'];
@@ -52,6 +52,10 @@ export function onVisit(text: string, draft: Draft, roster: Child[] = ROSTER): V
   d.heard = text.trim();
   if (!d.childId) {
     const m = matchChild(text, roster, ageOf(p));
+    // "Aman aaj nahi aaya": nothing to weigh, so nothing is recorded and no numbers are asked for.
+    if (m.child && p.absent && p.weight === undefined && p.height === undefined) {
+      return { name: 'home', absent: m.child.id, toast: `${m.child.nameHi.split(' ')[0]} आज ${m.child.sex === 'F' ? 'नहीं आई' : 'नहीं आया'}। रिकॉर्ड नहीं बनाया।` };
+    }
     if (m.child) d.childId = m.child.id;
     else if (m.candidates.length > 1) d.candidates = m.candidates.map((c) => c.id);
     else d.tries.name++;
@@ -61,10 +65,19 @@ export function onVisit(text: string, draft: Draft, roster: Child[] = ROSTER): V
   return nextView(d);
 }
 
+/** "nahi, Sonu": partway through one child's visit she names a different child. */
+export function namesAnother(text: string, draft: Draft, roster: Child[] = ROSTER): boolean {
+  if (!draft.childId) return false;
+  const m = matchChild(text, roster);
+  return m.candidates.length > 0 && !m.candidates.some((c) => c.id === draft.childId);
+}
+
 /** One number she was asked for on its own. */
 export function onField(field: Field, text: string, draft: Draft): View {
   const p = parseUtterance(text, field);
   if (p.cancel) return home();
+  // She has moved on to another child before this one was finished: take the new sentence as that child's visit.
+  if (namesAnother(text, draft)) return onVisit(text, emptyDraft());
   const d = copy(draft);
   d.low = draft.low.filter((f) => f !== field);
   d.heard = text.trim();
@@ -79,6 +92,7 @@ export function onField(field: Field, text: string, draft: Draft): View {
 export function onCheck(field: Field, text: string, draft: Draft): View {
   const p = parseUtterance(text, field);
   if (p.cancel) return home();
+  if (namesAnother(text, draft)) return onVisit(text, emptyDraft());
   const d = copy(draft);
   d.tries.check++;
   d.heard = text.trim();
@@ -106,6 +120,11 @@ export function onWhich(text: string, draft: Draft): View {
 /** A correction spoken over the read-back: "nahi, vajan aath kilo chaar sau". */
 export function onCorrect(text: string, draft: Draft): View {
   const p = parseUtterance(text);
+  if (namesAnother(text, draft)) {
+    // "nahi, Sonu" drops this child. Without the no, another child's numbers must never land on this one:
+    // stay at the read-back until she answers it.
+    return p.neg ? onVisit(text, emptyDraft()) : { name: 'confirm', draft };
+  }
   const d = copy(draft);
   d.heard = text.trim();
   for (const f of FIELDS) if (p[f] !== undefined) { d[f] = p[f]; delete d.accepted[f]; d.low = d.low.filter((x) => x !== f); }

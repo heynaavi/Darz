@@ -1,0 +1,128 @@
+// The call to Claude for the second reader (see src/lib/reader.ts for when it is asked and what is done with the answer).
+//
+// Off unless credentials are present, so the server still starts with no keys at all:
+//   Amazon Bedrock  AWS_BEARER_TOKEN_BEDROCK (a Bedrock API key), or the usual AWS credentials, plus AWS_REGION
+//   Claude API      ANTHROPIC_API_KEY
+// DARZ_CLAUDE=off turns it off even when a key is set. DARZ_CLAUDE_MODEL picks the model.
+import Anthropic from '@anthropic-ai/sdk';
+import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
+import { z } from 'zod';
+import type { Reading, ReadContext } from '../src/lib/reader';
+
+const env = process.env;
+const TIMEOUT_MS = Number(env.DARZ_CLAUDE_TIMEOUT_MS || 6000);
+
+type Provider = 'bedrock' | 'anthropic';
+const provider: Provider | null = env.DARZ_CLAUDE === 'off' ? null
+  : env.AWS_BEARER_TOKEN_BEDROCK || env.AWS_ACCESS_KEY_ID || env.AWS_PROFILE ? 'bedrock'
+  : env.ANTHROPIC_API_KEY ? 'anthropic'
+  : null;
+const REGION = env.AWS_REGION || env.AWS_DEFAULT_REGION || 'us-east-1';
+const MODEL = env.DARZ_CLAUDE_MODEL || (provider === 'bedrock' ? 'anthropic.claude-opus-5-5' : 'claude-opus-5-5');
+
+const RUNTIME = provider === 'bedrock' && (/^(us|eu|apac|jp|au|global)\./.test(MODEL) || /:\d+$/.test(MODEL));
+// Claude 4.5 and older do not take an effort setting; newer models think by default, so keep it low for a live call.
+const TAKES_EFFORT = !/(haiku-4-5|sonnet-4-5|opus-4-1|opus-4-5)/.test(MODEL);
+
+const Schema = z.object({
+  // Written first, so the model spells out each number word before it commits to a value.
+  working: z.string(),
+  intent: z.enum(['visit', 'yes', 'no', 'cancel', 'done', 'next', 'repeat', 'wait', 'absent', 'unclear']),
+  child: z.string().nullable(),
+  weight_kg: z.number().nullable(),
+  height_cm: z.number().nullable(),
+  wrong_field: z.enum(['weight', 'height']).nullable(),
+});
+
+const SYSTEM = `You read one spoken sentence for Darz, a voice tool an anganwadi worker in India uses to record a child's monthly weight and height.
+
+The sentence comes from a speech recogniser, so words may be misheard, misspelt or run together. She may speak Hindi, Marathi, Bhojpuri, Bengali, Tamil, Telugu, Kannada, English or a mix, in any script. A simpler rule-based reader has already failed on this sentence, which is why you are seeing it.
+
+You are given what Darz just asked her, what Darz is waiting for, the child the visit is about (if one is chosen), and her list of children. Work out what she meant and fill the fields:
+
+- intent "visit": she gave a child, a weight, a height, or any of these. Fill what she actually said and leave the rest null.
+- intent "yes": a clear yes to what Darz asked. "no": a clear no. If she says which value is wrong, set wrong_field.
+- intent "cancel": she wants to drop this child's record. "done": she has finished for today. "next": move to the next child.
+- intent "repeat": she wants the last line said again. "wait": she needs a moment.
+- intent "absent": the named child did not come today.
+- intent "unclear": anything else, including small talk, questions, noise, or a sentence you cannot pin down. When in doubt, choose this.
+
+Rules that matter more than being helpful:
+- Never guess a number. A weight or height is filled only when she said it. Convert her words exactly: "sava nau kilo" is 9.25, "saade aath" is 8.5, "8 kilo 300" is 8.3, "pavne" is a quarter less. Weight is in kilograms, height in centimetres; convert feet and inches to centimetres.
+- child must be an id from the list, chosen because the name she said matches that child (allow for accent and spelling). If two children fit and she did not say which, leave child null. If the name is not on the list, leave child null.
+- Do not carry over anything from what Darz asked. Only what she said counts.
+
+Fill "working" first, briefly: the language you think it is, then each number word she used with its value, one by one (for example: Tamil; onbadhu = 9; irunooru = 200 (grams); enbadhu = 80). Compound words count as one number: work out tens and units separately. If you do not know a number word for certain, write "unknown" for it and leave that field null. A missing number is fine, because Darz will ask her for it. A wrong number is not.`;
+
+type Client = Pick<Anthropic, 'messages'>;
+let client: Client | null | undefined;
+let lastError = '';
+
+async function getClient(): Promise<Client | null> {
+  if (client !== undefined) return client;
+  try {
+    if (provider === 'bedrock') {
+      // Bedrock has two doors. An inference-profile id ("us.anthropic…", "global.anthropic…") or a
+      // versioned id ("…-v1:0") is served by the Bedrock runtime; a bare "anthropic.claude-…" id by the
+      // newer Claude-in-Bedrock endpoint. Which models an account may use differs between the two.
+      const { AnthropicBedrock, AnthropicBedrockMantle } = await import('@anthropic-ai/bedrock-sdk');
+      client = (RUNTIME ? new AnthropicBedrock({ awsRegion: REGION }) : new AnthropicBedrockMantle({ awsRegion: REGION })) as unknown as Client;
+    } else if (provider === 'anthropic') {
+      client = new Anthropic();
+    } else client = null;
+  } catch (e) {
+    lastError = `could not start the ${provider} client: ${(e as Error).message}`;
+    console.error('second reader:', lastError);
+    client = null;
+  }
+  return client;
+}
+
+/** Opens the connection before the first sentence, so the first reading on a call is not the slow one. */
+async function warm() {
+  const c = await getClient();
+  if (!c) return;
+  try { await c.messages.create({ model: MODEL, max_tokens: 1, messages: [{ role: 'user', content: 'ok' }] }, { timeout: 15000, maxRetries: 0 }); }
+  catch { /* the first real call will report the reason */ }
+}
+
+export const reader = {
+  warm,
+  on: provider !== null,
+  provider,
+  model: provider ? MODEL : null,
+  /** Why the last call failed, for the status line in the evaluator panel. Empty when the last call worked. */
+  error: () => lastError,
+
+  /** Claude's reading of one sentence, or null when it is off, slow, unsure or failing. Never throws. */
+  async read(ctx: ReadContext): Promise<Reading | null> {
+    const c = await getClient();
+    if (!c) return null;
+    const started = Date.now();
+    try {
+      const res = await c.messages.parse({
+        model: MODEL,
+        max_tokens: 2000,
+        system: SYSTEM,
+        messages: [{ role: 'user', content: JSON.stringify(ctx) }],
+        output_config: { ...(TAKES_EFFORT ? { effort: 'low' as const } : {}), format: zodOutputFormat(Schema) },
+      }, { timeout: TIMEOUT_MS, maxRetries: 0 });
+      // A refusal or a cut-off answer is treated like no answer: the rules carry on alone.
+      if (res.stop_reason !== 'end_turn' || !res.parsed_output) return null;
+      lastError = '';
+      console.log(`second reader: ${Date.now() - started} ms, ${res.parsed_output.intent}`);
+      return res.parsed_output;
+    } catch (e) {
+      if (e instanceof Anthropic.AuthenticationError) lastError = 'the key was rejected';
+      else if (e instanceof Anthropic.PermissionDeniedError) lastError = `this account has no access to ${MODEL}`;
+      else if (e instanceof Anthropic.NotFoundError) lastError = `model ${MODEL} was not found in ${provider === 'bedrock' ? REGION : 'this account'}`;
+      else if (e instanceof Anthropic.RateLimitError) lastError = 'rate limited';
+      else if (e instanceof Anthropic.APIConnectionTimeoutError) lastError = `no answer within ${TIMEOUT_MS} ms`;
+      else if (e instanceof Anthropic.APIConnectionError) lastError = 'could not reach the service';
+      else if (e instanceof Anthropic.APIError) lastError = `error ${e.status}: ${e.message}`;
+      else lastError = (e as Error).message;
+      console.error('second reader:', lastError);
+      return null;
+    }
+  },
+};

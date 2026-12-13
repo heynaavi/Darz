@@ -1,76 +1,65 @@
 // The lines Darz speaks, kept in one place so the app and the phone line say the same words.
+// Every function takes the language last; left out, it is Hindi. The words themselves are in lang.ts.
 import { childById, type Child } from '../data/roster';
-import { HI_NUM, sayAge, sayHeight, sayWeight } from './numbers';
-import { ZONES } from './zones';
 import type { Draft, Field } from '../types';
 import type { Rec } from './store';
+import { T, ageTagIn, firstIn, nameIn, noteIn, sayAgeIn, sayHeightIn, sayWeightIn, type Lang } from './lang';
 
-export const ASK: Record<'name' | Field, [string, string]> = {
-  name: ['बच्चे का नाम बोलिए।', 'यह नाम सूची में नहीं मिला। बच्चे का नाम दोबारा बोलिए।'],
-  weight: ['वज़न बोलिए।', 'साफ़ नहीं सुना। सिर्फ़ वज़न दोबारा बोलिए।'],
-  height: ['लंबाई बोलिए।', 'साफ़ नहीं सुना। सिर्फ़ लंबाई दोबारा बोलिए।'],
-};
+export const ASK = T.hi.ask;
+export const askLine = (purpose: 'name' | Field, again: boolean, l: Lang = 'hi') => T[l].ask[purpose][again ? 1 : 0];
 
-const word = (f: Field) => (f === 'weight' ? 'वज़न' : 'लंबाई');
-const sayValue = (f: Field, v: number) => (f === 'weight' ? sayWeight(v) : sayHeight(v));
-export const firstName = (c: Child) => c.nameHi.split(' ')[0];
+const sayValue = (l: Lang, f: Field, v: number) => (f === 'weight' ? sayWeightIn(l, v) : sayHeightIn(l, v));
+export const firstName = (c: Child, l: Lang = 'hi') => firstIn(l, c);
 
-/** "दो साल वाली" — how she tells two children apart. */
-export function ageTag(months: number, sex: 'F' | 'M') {
-  const y = Math.floor(months / 12);
-  const n = y ? y : months;
-  return `${HI_NUM[n]} ${y ? 'साल' : 'महीने'} ${sex === 'F' ? 'वाली' : 'वाला'}`;
-}
+/** "दो साल वाली": how she tells two children apart. */
+export const ageTag = (months: number, sex: 'F' | 'M', l: Lang = 'hi') => ageTagIn(l, months, sex);
 
-export function whichLine(d: Draft): string {
+export function whichLine(d: Draft, l: Lang = 'hi'): string {
   const kids = (d.candidates || []).map(childById);
-  const first = firstName(kids[0]);
-  return `इस नाम के ${HI_NUM[kids.length]} बच्चे हैं। ${kids[0].sex === 'F' ? 'कौन सी' : 'कौन सा'} ${first}? `
-    + kids.map((k) => ageTag(k.ageMonths, k.sex)).join(', या ') + '?';
+  const first = firstIn(l, kids[0]);
+  // Two different names in one breath ("Ravi Sonu nau kilo"): ask by name, not by age.
+  // Sameness is judged on the name as written in Hindi: the English spellings (Pinky, Pinki) can differ.
+  if (kids.some((k) => firstIn('hi', k) !== firstIn('hi', kids[0]))) return T[l].whichOther(kids.map((k) => nameIn(l, k)));
+  return T[l].whichSame(kids.length, first, kids[0].sex, kids.map((k) => ageTagIn(l, k.ageMonths, k.sex)));
 }
 
-export function checkLine(d: Draft, f: Field): string {
+export function checkLine(d: Draft, f: Field, l: Lang = 'hi'): string {
   const child = childById(d.childId!);
-  return `पिछले महीने ${word(f)} ${sayValue(f, child.last[f])} था। आज ${sayValue(f, d[f]!)} सुन रही हूँ। सही ${word(f)} बोलिए।`;
+  return T[l].check(f, sayValue(l, f, child.last[f]), sayValue(l, f, d[f]!));
 }
 
-/** The read-back. Nothing is saved before she says "haan" to this. */
-export function readBack(d: Draft, alreadyToday = false): string {
+/** The read-back. Nothing is saved before she says yes to this. */
+export function readBack(d: Draft, alreadyToday = false, l: Lang = 'hi'): string {
   const child = childById(d.childId!);
-  const parts = [
-    `${child.nameHi}, ${sayAge(child.ageMonths)}।`,
-    `वज़न: ${sayWeight(d.weight!)}।`,
-    `लंबाई: ${sayHeight(d.height!)}।`,
-  ];
-  if (d.notes.length) parts.push(d.notes.map((n) => n.replace(' · ', ', ').replace('ORS', 'ओ आर एस')).join('। ') + '।');
-  if (alreadyToday) parts.push('आज का रिकॉर्ड पहले से है, हाँ कहने पर बदल जाएगा।');
-  parts.push('ठीक है?');
-  return parts.join(' ');
+  return T[l].readBack(nameIn(l, child), sayAgeIn(l, child.ageMonths), sayWeightIn(l, d.weight!), sayHeightIn(l, d.height!),
+    d.notes.map((n) => noteIn(l, n)), alreadyToday);
 }
 
 /** Weight not gained since last month is the warning sign workers are trained to catch, even in the green zone. */
-export function gainLine(child: Child, kg: number): string {
+export function gainLine(child: Child, kg: number, l: Lang = 'hi'): string {
   const g = Math.round((kg - child.last.weight) * 1000);
   if (g > 0) return '';
-  if (g === 0) return 'पिछले महीने से वज़न नहीं बढ़ा।';
-  return `पिछले महीने से ${sayWeight(-g / 1000).replace(/^शून्य किलो /, '')} कम हुआ।`;
+  if (g === 0) return T[l].gainNone;
+  return T[l].gainLost(sayWeightIn(l, -g / 1000).replace(/^(शून्य किलो|0 kilos) /, ''));
 }
 
-export function resultLine(rec: Rec): string {
+export function resultLine(rec: Rec, l: Lang = 'hi'): string {
   const child = childById(rec.childId);
-  const z = ZONES[rec.zone];
-  const lines = [z.say(firstName(child))];
-  const g = gainLine(child, rec.weight);
+  const lines = [T[l].zone(rec.zone, firstIn(l, child))];
+  const g = gainLine(child, rec.weight, l);
   if (g) lines.push(g);
   return lines.join(' ');
 }
 
-export function summaryLine(recs: Rec[]): string {
+export function summaryLine(recs: Rec[], l: Lang = 'hi'): string {
   const n = (z: string) => recs.filter((r) => r.zone === z).length;
-  const parts = [
-    n('green') && `${HI_NUM[n('green')]} ठीक`,
-    n('yellow') && `${HI_NUM[n('yellow')]} का वज़न कम`,
-    n('red') && `${HI_NUM[n('red')]} गंभीर`,
-  ].filter(Boolean);
-  return `आज ${HI_NUM[recs.length] ?? recs.length} ${recs.length === 1 ? 'बच्चा तौला गया' : 'बच्चे तौले गए'}। ${parts.join(', ')}।`;
+  return T[l].summary(recs.length, n('green'), n('yellow'), n('red'));
+}
+
+/** The read-back cut into the lines the Confirm screen lights up one by one. */
+export function readBackParts(d: Draft, l: Lang = 'hi') {
+  const child = childById(d.childId!);
+  const stop = l === 'hi' ? '।' : '.';
+  const [name, weight, height, ask] = T[l].readBack(nameIn(l, child), sayAgeIn(l, child.ageMonths), sayWeightIn(l, d.weight!), sayHeightIn(l, d.height!), [], false).split(/(?<=[।.?]) /);
+  return { name, weight, height, ask, notes: d.notes.length ? d.notes.map((n) => noteIn(l, n)).join(`${stop} `) + stop : '' };
 }

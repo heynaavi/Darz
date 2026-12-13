@@ -3,10 +3,14 @@
 // On a host with no Darz server (the static demo site) the requests fail quietly and nothing shows.
 import { useEffect, useState } from 'react';
 import { store, type Rec } from './store';
+import type { View } from '../types';
 
-export interface LiveCall { id: string; channel: 'phone' | 'test'; heard: string; said: string; childId?: string; at: number }
+export interface LiveCall { id: string; channel: 'phone' | 'test'; heard: string; said: string; childId?: string; at: number; read?: string }
+
+export interface ReaderState { on: boolean; provider: 'bedrock' | 'anthropic' | null; model: string | null; error: string }
 
 let calls: LiveCall[] = [];
+let reader: ReaderState | undefined;
 let online = false;
 const subs = new Set<() => void>();
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -16,13 +20,15 @@ async function poll() {
   try {
     const r = await fetch('/api/state', { cache: 'no-store' });
     if (!r.ok) throw new Error(String(r.status));
-    const s = (await r.json()) as { records: Rec[]; calls: LiveCall[] };
+    const s = (await r.json()) as { records: Rec[]; calls: LiveCall[]; reader?: ReaderState };
+    reader = s.reader;
     store.merge(s.records);
     calls = s.calls;
     online = true;
   } catch {
     calls = [];
     online = false;
+    reader = undefined;
     wait = 30000;
   }
   subs.forEach((f) => f());
@@ -37,5 +43,25 @@ export function usePhoneLine() {
     if (!timer) poll();
     return () => { subs.delete(f); };
   }, []);
-  return { calls, online };
+  return { calls, online, reader };
+}
+
+/** Clears today's records on the Darz server too, so records made by phone do not come back after a reset. */
+export const resetServer = () => fetch('/api/reset', { method: 'POST' }).catch(() => undefined);
+
+/**
+ * Asks the second reader about a sentence the rules could not use. Resolves to a plainer sentence,
+ * or to the same words when there is no server, no key, no answer in time, or nothing better.
+ */
+export async function secondRead(text: string, view: View, last = ''): Promise<string> {
+  if (!online || !reader?.on) return text;
+  try {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 7000);
+    const r = await fetch('/api/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, view, last }), signal: ctl.signal });
+    clearTimeout(t);
+    if (!r.ok) return text;
+    const j = (await r.json()) as { text: string | null };
+    return j.text || text;
+  } catch { return text; }
 }

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { canListen, canSpeak, type ListenReport } from '../lib/speech';
 import { store } from '../lib/store';
 import { PhoneTest } from './PhoneTest';
+import { resetServer } from '../lib/phone';
 
 const SAMPLES: { title: string; note: string; text: string }[] = [
   { title: '1 · A full visit, with a self-correction', note: 'Height is corrected mid-sentence. Result: red zone.',
@@ -82,7 +83,7 @@ export function Panel({ feed, start, force }: { feed(text: string): void; start(
       {why && <div className="st" role="status"><i style={{ background: why.ok ? '#2E8B57' : '#D99A00' }} /><span>{why.text}</span></div>}
       <div className="st"><i style={{ background: canSpeak() ? '#2E8B57' : '#C0392B' }} />Spoken read-back: {canSpeak() ? 'available' : 'not available'}</div>
       <p style={{ marginTop: 10 }}><small>The app itself uses no API keys. Understanding is rule-based and runs in the browser; growth zones come from the WHO 2006 tables bundled with the app. Chrome's speech recognition needs internet.</small></p>
-      <p><button onClick={() => { store.reset(); feed('__home__'); }} style={{ textDecoration: 'underline', fontSize: 13 }}>Reset today's records</button></p>
+      <p><button onClick={async () => { await resetServer(); store.reset(); feed('__home__'); }} style={{ textDecoration: 'underline', fontSize: 13 }}>Reset today's records</button></p>
     </aside>
   );
 }

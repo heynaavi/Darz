@@ -142,3 +142,4 @@ table.form td { padding: 11px 8px; border-bottom: 1px solid var(--line); font-we
 .panel .calllog li { padding: 8px 10px; border-radius: 12px; background: #F4F3F8; }
 .panel .calllog li.her { background: #EEF6F0; align-self: flex-end; max-width: 85%; }
 .panel .calllog b { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: #6a6e76; font-family: system-ui, sans-serif; }
+.panel .calllog li.claude { background: #FFF6DE; align-self: flex-end; max-width: 85%; font-size: 13px; }

@@ -155,6 +155,17 @@ flowchart LR
 **The parser is deliberately not an LLM.** The same sentence always gives the same record, it can be
 tested, it works with no key, and it cannot invent a number.
 
+**A second reader, only when the rules cannot use a sentence (optional).** With a Bedrock or Claude key
+in `.env`, a sentence the rules cannot use (another language, a nickname, a roundabout yes) is shown to
+Claude. Claude only says what it thinks was meant; that goes back through the same rules as a plain
+sentence, so it is matched against her list, checked against last month and read back like any other.
+It never writes a record. With no key it is off and Darz runs on its rules alone.
+[`src/lib/reader.ts`](src/lib/reader.ts), [`server/claude.ts`](server/claude.ts). Run live on the
+finale morning against Claude Sonnet 4.6 on Bedrock, about 1.5 seconds a reading: Tamil, Telugu, Gujarati and
+Bengali sentences were read and saved after the read-back. The smaller Haiku 4.5 misread a number (86 as 66), which is why
+where the rules and Claude both found a number the one nearer last month is taken, and why the last-month
+check and the read-back still follow.
+
 **Stack:** Vite, React, TypeScript, GSAP. About 2,600 lines of our own code in `src/`.
 
 ## What is real and what is not
@@ -166,7 +177,7 @@ tested, it works with no key, and it cannot invent a number.
 | **A replica** | The form screen imitates a government growth-monitoring form. Writing into the real Poshan Tracker app is the product plan, not this prototype |
 | **Needs internet** | Chrome's speech recognition. The app opens and records save offline; listening does not yet |
 | **Weakest part** | The browser's free recogniser. It is replaceable: all listening goes through one function in `src/lib/speech.ts`. The planned upgrade is the Wispr Flow voice API (Hindi, with the child list passed as dictionary context), which needs approved access and a key, so it is not in this keyless build |
-| **Language** | Hindi only for now. Bhojpuri and Marathi number forms are partly understood, not tuned |
+| **Language** | Darz speaks and listens in Hindi (default), Marathi or English: Profile → language, or say "Marathi mein bolo". The rules read Hindi, Marathi and English number words whichever is chosen. The Marathi lines have not been checked by a native speaker, and the screen text follows the chosen language (Hindi screens are unchanged). |
 | **Browsers** | Speech recognition works in Chrome and Edge. Elsewhere the app falls back to typing |
 
 ## Tests
@@ -175,8 +186,9 @@ tested, it works with no key, and it cannot invent a number.
 npm test
 ```
 
-37 tests cover the parser, name matching, WHO zones, read-back, the sample children, choosing
-between the recogniser's guesses and whole phone calls (keypad, silence, corrections, hang-ups),
+70 tests cover the parser, name matching, WHO zones, read-back, the sample children, choosing
+between the recogniser's guesses, whole phone calls (keypad, silence, corrections, hang-ups),
+off-script phrases, calls in Marathi and English, and what is done with the second reader's answer,
 including the three must-pass sentences from our Round 1 prompt.
 
 <details>

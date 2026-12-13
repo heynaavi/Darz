@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { nextView, onVisit, onField, onCheck, onWhich, onCorrect, makeRecord, GIVE_UP_FIELD } from './lib/flow';
 import { store, today, useStore } from './lib/store';
-import { cancelVoice, setSlow, beep } from './lib/speech';
+import { cancelVoice, setSlow, setSpeechLang, beep } from './lib/speech';
+import { T, firstIn, wantsLang } from './lib/lang';
+import { childById } from './data/roster';
 import { emptyDraft, type Draft, type Field, type Sink, type View } from './types';
 import { Home } from './screens/Home';
 import { Listen } from './screens/Listen';
@@ -11,6 +13,8 @@ import { WhichChild, CheckValue } from './screens/Repair';
 import { Summary, FormView } from './screens/Summary';
 import { Profile } from './screens/Profile';
 import { Panel } from './ui/Panel';
+import { understood } from './lib/reader';
+import { secondRead } from './lib/phone';
 
 export default function App() {
   const [view, setView] = useState<View>({ name: 'home' });
@@ -20,15 +24,29 @@ export default function App() {
   const force = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('demo');
 
   useEffect(() => { setSlow(s.slow); }, [s.slow]);
+  // Set while rendering, not in an effect: the screen below speaks in its own first effect.
+  setSpeechLang(s.lang);
 
-  const go = (v: View) => { cancelVoice(); sink.current = null; setView(v); setN((x) => x + 1); };
+  const gen = useRef(0);
+  const go = (v: View) => { cancelVoice(); sink.current = null; gen.current++; setView(v); setN((x) => x + 1); };
+
+  /** The rules go first. A sentence they cannot use is shown to the second reader, when the server has one. */
+  const read = (text: string): Promise<string> => (understood(view, text) ? Promise.resolve(text) : secondRead(text, view));
+  const withReader = (text: string, then: (t: string) => void) => {
+    // "Marathi mein bolo": the language changes and the same screen asks its question again in it.
+    const want = wantsLang(text);
+    if (want) { store.setLang(want); setSpeechLang(want); return go(view); }
+    if (understood(view, text)) return then(text);
+    const at = gen.current;
+    secondRead(text, view).then((t) => { if (gen.current === at) then(t); });
+  };
   const advance = (d: Draft) => go(nextView(d));
   const setSink = (f: Sink | null) => { sink.current = f; };
 
-  const onVisitText = (text: string, draft: Draft) => go(onVisit(text, draft));
-  const onFieldText = (field: Field, text: string, draft: Draft) => go(onField(field, text, draft));
-  const onCheckText = (field: Field, text: string, draft: Draft) => go(onCheck(field, text, draft));
-  const onWhichText = (text: string, draft: Draft) => go(onWhich(text, draft));
+  const onVisitText = (text: string, draft: Draft) => withReader(text, (t) => go(onVisit(t, draft)));
+  const onFieldText = (field: Field, text: string, draft: Draft) => withReader(text, (t) => go(onField(field, t, draft)));
+  const onCheckText = (field: Field, text: string, draft: Draft) => withReader(text, (t) => go(onCheck(field, t, draft)));
+  const onWhichText = (text: string, draft: Draft) => withReader(text, (t) => go(onWhich(t, draft)));
   const onCorrectText = (text: string, draft: Draft) => go(onCorrect(text, draft));
 
   const save = (d: Draft) => {
@@ -52,7 +70,7 @@ export default function App() {
   let screen;
   switch (view.name) {
     case 'home':
-      screen = <Home toast={view.toast} onSpeak={() => go({ name: 'listen', purpose: 'visit', draft: emptyDraft() })}
+      screen = <Home toast={s.lang === 'hi' || !view.toast ? view.toast : view.absent ? T[s.lang].absent(firstIn(s.lang, childById(view.absent)), childById(view.absent).sex) : T[s.lang].giveUpField} onSpeak={() => go({ name: 'listen', purpose: 'visit', draft: emptyDraft() })}
         onChild={(c) => go({ name: 'listen', purpose: 'visit', draft: emptyDraft(c.id) })}
         onDone={(c) => go({ name: 'result', childId: c.id })}
         onProfile={() => go({ name: 'profile' })} onSummary={() => go({ name: 'summary' })} />;
@@ -72,7 +90,7 @@ export default function App() {
         onText={(t) => onCheckText(view.field, t, view.draft)} />;
       break;
     case 'confirm':
-      screen = <Confirm draft={view.draft} setSink={setSink} onCancel={() => go({ name: 'home' })} onYes={() => save(view.draft)}
+      screen = <Confirm draft={view.draft} setSink={setSink} read={read} onCancel={() => go({ name: 'home' })} onYes={() => save(view.draft)}
         onCorrect={(t) => onCorrectText(t, view.draft)} onFix={(f) => go({ name: 'listen', purpose: f, draft: view.draft })} />;
       break;
     case 'result':

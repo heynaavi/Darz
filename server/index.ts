@@ -11,6 +11,13 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { Call, type CallStore } from '../src/lib/call';
 import { ROSTER } from '../src/data/roster';
 import type { Rec } from '../src/lib/store';
+import { reader } from './claude';
+import { understood, contextFor, canonical } from '../src/lib/reader';
+import type { View } from '../src/types';
+import { isLang, localeOf, type Lang } from '../src/lib/lang';
+
+// The language the phone line starts in. She can change it on the call by asking ("Marathi mein bolo").
+const LINE_LANG: Lang = isLang(process.env.DARZ_LANG) ? process.env.DARZ_LANG : 'hi';
 
 const env = process.env;
 const PORT = Number(env.PORT || 8080);
@@ -39,9 +46,19 @@ const store: CallStore = {
 };
 
 // ---------- live calls, for the card on the app's home screen ----------
-interface Live { id: string; from: string; channel: 'phone' | 'test'; heard: string; said: string; childId?: string; at: number }
+interface Live { id: string; from: string; channel: 'phone' | 'test'; heard: string; said: string; childId?: string; at: number; read?: string }
 const live = new Map<string, Live>();
 const unfinished = new Map<string, string>();
+
+// The second reader costs money per call, so one browser cannot ask it more than this often.
+const reads: number[] = [];
+const allowRead = () => {
+  const now = Date.now();
+  while (reads.length && now - reads[0] > 60_000) reads.shift();
+  if (reads.length >= 40) return false;
+  reads.push(now);
+  return true;
+};
 
 // ---------- helpers ----------
 const send = (res: ServerResponse, code: number, body: string, type = 'application/json') => {
@@ -82,12 +99,12 @@ async function voice(req: IncomingMessage, res: ServerResponse) {
   if (!PUBLIC_URL) return send(res, 200, sayAndHang('दर्ज की फ़ोन लाइन अभी चालू नहीं है।'), 'text/xml');
   if (WORKERS.length && !WORKERS.includes(from)) return send(res, 200, sayAndHang('यह नंबर दर्ज में नहीं है। अपनी सुपरवाइज़र से बात कीजिए।'), 'text/xml');
 
-  const greeting = new Call(store).greeting(unfinished.get(from));
+  const greeting = new Call(store, undefined, LINE_LANG).greeting(unfinished.get(from));
   const wss = PUBLIC_URL.replace(/^http/, 'ws') + '/relay?k=' + relayKey();
   const body = `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
   <Connect>
-    <ConversationRelay url="${xml(wss)}" language="hi-IN" welcomeGreeting="${xml(greeting)}" hints="${xml(HINTS)}" dtmfDetection="true" interruptible="speech">
+    <ConversationRelay url="${xml(wss)}" language="${localeOf(LINE_LANG)}" welcomeGreeting="${xml(greeting)}" hints="${xml(HINTS)}" dtmfDetection="true" interruptible="speech">
       <Parameter name="from" value="${xml(from)}"/>
     </ConversationRelay>
   </Connect>
@@ -97,8 +114,9 @@ async function voice(req: IncomingMessage, res: ServerResponse) {
 }
 
 /** One ConversationRelay session. The free test line speaks the same messages, so both run here. */
-function relay(ws: WebSocket, channel: 'phone' | 'test') {
-  const call = new Call(store);
+function relay(ws: WebSocket, channel: 'phone' | 'test', startLang: Lang = LINE_LANG) {
+  const call = new Call(store, undefined, startLang);
+  let spoken: Lang = startLang;
   let id = '';
   let from = '';
   let silence: ReturnType<typeof setTimeout> | undefined;
@@ -107,7 +125,12 @@ function relay(ws: WebSocket, channel: 'phone' | 'test') {
     if (silence) clearTimeout(silence);
     const l = live.get(id);
     if (l && line) { l.said = line; l.at = Date.now(); }
-    if (line) ws.send(JSON.stringify({ type: 'text', token: line, last: true }));
+    // She asked for another language: tell the line to listen and speak in it from here on.
+    if (call.lang !== spoken) {
+      spoken = call.lang;
+      ws.send(JSON.stringify({ type: 'language', ttsLanguage: localeOf(spoken), transcriptionLanguage: localeOf(spoken) }));
+    }
+    if (line) ws.send(JSON.stringify({ type: 'text', token: line, last: true, lang: localeOf(spoken) }));
     if (end) { setTimeout(() => ws.send(JSON.stringify({ type: 'end', handoffData: JSON.stringify({ reason: 'done' }) })), 200); return; }
     // ConversationRelay has no silence event: wait about as long as the line takes to say, then a few seconds more.
     silence = setTimeout(() => { const r = call.onSilence(); say(r.say, r.end); }, 7000 + line.length * 90);
@@ -118,9 +141,13 @@ function relay(ws: WebSocket, channel: 'phone' | 'test') {
     if (l) l.childId = 'draft' in v ? v.draft.childId : v.name === 'result' ? v.childId : undefined;
   };
 
-  ws.on('message', (raw) => {
+  // One message at a time: a sentence may wait on the second reader, and the next must not overtake it.
+  let queue: Promise<void> = Promise.resolve();
+  ws.on('message', (raw) => { queue = queue.then(() => handle(raw.toString())).catch((e) => console.error(e)); });
+
+  const handle = async (raw: string) => {
     let m: any;
-    try { m = JSON.parse(raw.toString()); } catch { return; }
+    try { m = JSON.parse(raw); } catch { return; }
     if (m.type === 'setup') {
       id = m.callSid || m.sessionId || String(Date.now());
       from = m.customParameters?.from || m.from || '';
@@ -132,9 +159,23 @@ function relay(ws: WebSocket, channel: 'phone' | 'test') {
       return;
     }
     if (m.type === 'prompt' && m.last !== false) {
+      if (silence) clearTimeout(silence);
+      const heard = String(m.voicePrompt || '');
       const l = live.get(id);
-      if (l) { l.heard = m.voicePrompt; l.at = Date.now(); }
-      const r = call.onSpeech(String(m.voicePrompt || ''));
+      if (l) { l.heard = heard; l.read = undefined; l.at = Date.now(); }
+      // The rules go first. Only a sentence they cannot use is shown to Claude, and Claude's reading
+      // goes back through the same rules as a plain sentence, so it is checked and read back like any other.
+      let text = heard;
+      if (reader.on && !call.understands(heard)) {
+        const reading = await reader.read(call.context(heard));
+        const better = reading && call.rephrase(reading, heard);
+        if (better) {
+          text = better;
+          if (l) l.read = better;
+          if (channel === 'test' && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'info', reader: 'claude', read: better }));
+        }
+      }
+      const r = call.onSpeech(text);
       track();
       return say(r.say, r.end);
     }
@@ -146,7 +187,7 @@ function relay(ws: WebSocket, channel: 'phone' | 'test') {
     }
     if (m.type === 'interrupt' && silence) clearTimeout(silence);
     if (m.type === 'error') console.error('relay error', m.description);
-  });
+  };
   ws.on('close', () => {
     if (silence) clearTimeout(silence);
     call.onHangup();
@@ -175,10 +216,31 @@ const server = createServer(async (req, res) => {
   const path = (req.url || '').split('?')[0];
   try {
     if (req.method === 'OPTIONS') return send(res, 204, '');
-    if (path === '/api/health') return send(res, 200, JSON.stringify({ ok: true, phone: !!PUBLIC_URL, token: !!voiceToken() }));
+    const readerState = { on: reader.on, provider: reader.provider, model: reader.model, error: reader.error() };
+    if (path === '/api/health') return send(res, 200, JSON.stringify({ ok: true, phone: !!PUBLIC_URL, token: !!voiceToken(), reader: readerState }));
+    // The app's own second read: the same question the phone line asks, for a sentence typed or spoken in the browser.
+    if (path === '/api/read' && req.method === 'POST') {
+      if (!reader.on || !allowRead()) return send(res, 200, JSON.stringify({ text: null }));
+      let body: { text?: string; view?: View; last?: string };
+      try { body = JSON.parse(await readBody(req)); } catch { return send(res, 400, JSON.stringify({ error: 'bad json' })); }
+      const text = String(body.text || '').slice(0, 300);
+      const view = body.view;
+      if (!text.trim() || !view || typeof view.name !== 'string') return send(res, 400, JSON.stringify({ error: 'text and view are needed' }));
+      if (understood(view, text)) return send(res, 200, JSON.stringify({ text: null }));
+      const reading = await reader.read(contextFor(view, text, String(body.last || '').slice(0, 300)));
+      return send(res, 200, JSON.stringify({ text: reading ? canonical(reading, view, undefined, text) : null }));
+    }
+    // "Reset today's records" in the evaluator panel: clears today's records here too, so a demo starts clean.
+    if (path === '/api/reset' && req.method === 'POST') {
+      if (!TEST_LINE) return send(res, 403, JSON.stringify({ error: 'off' }));
+      const d = today();
+      records = records.filter((r) => r.date !== d);
+      persist();
+      return send(res, 200, JSON.stringify({ ok: true }));
+    }
     if (path === '/api/state') {
       const calls = [...live.values()].filter((l) => Date.now() - l.at < 5 * 60_000);
-      return send(res, 200, JSON.stringify({ records: store.todays(), calls }));
+      return send(res, 200, JSON.stringify({ records: store.todays(), calls, reader: readerState }));
     }
     if (path === '/api/token') {
       const t = voiceToken();
@@ -199,10 +261,13 @@ server.on('upgrade', (req, socket, head) => {
   if (path === '/relay' && key !== relayKey()) return socket.destroy();
   if (path === '/test-line' && !TEST_LINE) return socket.destroy();
   if (path !== '/relay' && path !== '/test-line') return socket.destroy();
-  wss.handleUpgrade(req, socket, head, (ws) => relay(ws, path === '/relay' ? 'phone' : 'test'));
+  const asked = new URL(req.url || '/', 'http://x').searchParams.get('lang');
+  wss.handleUpgrade(req, socket, head, (ws) => relay(ws, path === '/relay' ? 'phone' : 'test', path === '/test-line' && isLang(asked) ? asked : LINE_LANG));
 });
 
 server.listen(PORT, () => {
   console.log(`Darz phone server on :${PORT}`);
   console.log(PUBLIC_URL ? `Twilio Voice webhook: ${PUBLIC_URL}/voice` : 'No PUBLIC_URL set: the phone line is off, the test line and records API still work.');
+  console.log(reader.on ? `Second reader: Claude (${reader.model}) through ${reader.provider === 'bedrock' ? 'Amazon Bedrock' : 'the Claude API'}.` : 'Second reader: off (no Bedrock or Claude key set). The rules work alone.');
+  if (reader.on) void reader.warm();
 });

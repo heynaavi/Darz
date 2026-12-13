@@ -1,0 +1,204 @@
+// What the screens show, in the language she chose. The Hindi line is the key: with Hindi chosen nothing
+// is looked up, and a line with no entry stays in Hindi rather than going blank.
+import { store } from './store';
+import type { Child } from '../data/roster';
+import { firstIn, nameIn, type Lang } from './lang';
+import { showAge } from './numbers';
+
+const D: Record<string, [mr: string, en: string]> = {
+  'नमस्ते': ['नमस्कार', 'Hello'],
+  'बच्चे हो गए': ['बाळं झाली', 'children done'],
+  'तौलकर वज़न और लंबाई बोलिए': ['वजन करून वजन आणि उंची सांगा', 'Weigh, then say weight and height'],
+  'फ़ोन से': ['फोनवरून', 'by phone'],
+  'छूकर बोलिए': ['दाबून बोला', 'Tap and speak'],
+  'नाम · वज़न · लंबाई, एक साथ': ['नाव · वजन · उंची, एकत्र', 'Name · weight · height, together'],
+  'फ़ोन पर रिकॉर्ड हो रहा है': ['फोनवर नोंद होत आहे', 'Being recorded by phone'],
+  'टेस्ट कॉल चल रही है': ['टेस्ट कॉल सुरू आहे', 'Test call in progress'],
+  'नाम सुन रही हूँ…': ['नाव ऐकत आहे…', 'Listening for the name…'],
+  'आज रेफ़र करना है': ['आज रेफर करायचं आहे', 'Refer today'],
+  'अगला बच्चा': ['पुढचं बाळ', 'Next child'],
+  'रद्द करें': ['रद्द करा', 'Cancel'],
+  'भेजें': ['पाठवा', 'Send'],
+  'चुप होते ही अपने आप रुक जाएगा': ['तुम्ही थांबलात की आपोआप थांबेल', 'Stops by itself when you stop speaking'],
+  'बोलना पूरा': ['बोलून झालं', 'Done speaking'],
+  'फिर बोलिए': ['पुन्हा बोला', 'Say it again'],
+  'सुन रही हूँ…': ['ऐकत आहे…', 'Listening…'],
+  'नाम बोलिए': ['नाव सांगा', 'Say the name'],
+  'सिर्फ़ वज़न बोलिए': ['फक्त वजन सांगा', 'Say only the weight'],
+  'सिर्फ़ लंबाई बोलिए': ['फक्त उंची सांगा', 'Say only the height'],
+  'नाम': ['नाव', 'Name'],
+  'वज़न': ['वजन', 'Weight'],
+  'लंबाई': ['उंची', 'Height'],
+  'ऊँचाई': ['उंची', 'height'],
+  'आवाज़ साफ़ नहीं आई। बटन छूकर फिर बोलिए, या नीचे लिखकर बताइए।': ['आवाज नीट आला नाही. बटण दाबून पुन्हा बोला, किंवा खाली लिहा.', "I didn't hear that clearly. Tap and say it again, or type it below."],
+  'यह ब्राउज़र अभी सुन नहीं पा रहा। Chrome में खोलिए, या नीचे लिखकर बताइए।': ['हा ब्राउझर आत्ता ऐकू शकत नाही. Chrome मध्ये उघडा, किंवा खाली लिहा.', 'This browser cannot listen right now. Open in Chrome, or type below.'],
+  'माइक नहीं मिला। फ़ोन या कंप्यूटर की सेटिंग में इस ब्राउज़र को माइक की इजाज़त दीजिए, या नीचे लिखकर बताइए।': ['माइक सापडला नाही. सेटिंगमध्ये या ब्राउझरला माइकची परवानगी द्या, किंवा खाली लिहा.', 'No microphone found. Allow this browser to use the mic in settings, or type below.'],
+  'माइक की इजाज़त नहीं मिली। ब्राउज़र में माइक चालू कीजिए, या नीचे लिखकर बताइए।': ['माइकची परवानगी मिळाली नाही. ब्राउझरमध्ये माइक सुरू करा, किंवा खाली लिहा.', 'Microphone not allowed. Turn it on in the browser, or type below.'],
+  'इस ब्राउज़र में सुनना नहीं चलता। Chrome में खोलिए, या नीचे लिखकर बताइए।': ['या ब्राउझरमध्ये ऐकणं चालत नाही. Chrome मध्ये उघडा, किंवा खाली लिहा.', 'Listening does not work in this browser. Open in Chrome, or type below.'],
+  'नेटवर्क नहीं है, इसलिए अभी सुन नहीं सकती। नीचे लिखकर बताइए।': ['नेटवर्क नाही, म्हणून आत्ता ऐकू शकत नाही. खाली लिहा.', 'No network, so I cannot listen right now. Type below.'],
+  'समझ रही हूँ…': ['समजून घेत आहे…', 'Working it out…'],
+  'बता रही हूँ…': ['सांगत आहे…', 'Speaking…'],
+  'फिर कोशिश करें': ['पुन्हा प्रयत्न करा', 'Try again'],
+  'जैसे: “पिंकी देवी, आठ किलो तीन सौ ग्राम, लंबाई चौरासी”': ['जसं: “पिंकी देवी, आठ किलो तीनशे ग्रॅम, उंची चौऱ्याऐंशी”', 'For example: “Pinky Devi, eight kilos three hundred grams, height eighty-four”'],
+  'पक्का?': ['नक्की?', 'Sure?'],
+  'फिर सुनाओ': ['पुन्हा ऐकवा', 'Read again'],
+  'आपने कहा': ['तुम्ही म्हणालात', 'You said'],
+  'नंबर ग़लत है? उसे छूकर सिर्फ़ वही दोबारा बोलिए।': ['आकडा चुकला? त्यावर दाबून फक्त तोच पुन्हा सांगा.', 'A number is wrong? Tap it and say only that one again.'],
+  'सही है': ['बरोबर आहे', 'Correct'],
+  'ग़लत': ['चूक', 'Wrong'],
+  'वज़न बदलें': ['वजन बदला', 'Change weight'],
+  'लंबाई बदलें': ['उंची बदला', 'Change height'],
+  'पढ़कर सुना रही हूँ': ['वाचून दाखवत आहे', 'Reading it back'],
+  'जाँच लीजिए': ['तपासून पाहा', 'Please check'],
+  'लड़की': ['मुलगी', 'girl'],
+  'लड़का': ['मुलगा', 'boy'],
+  'किलो': ['किलो', 'kg'],
+  'सेमी': ['सेंमी', 'cm'],
+  'बोलिए: “हाँ” या “नहीं”': ['म्हणा: “हो” किंवा “नाही”', 'Say “yes” or “no”'],
+  'सुनिए…': ['ऐका…', 'Listen…'],
+  'सही है?': ['बरोबर आहे का?', 'Is it right?'],
+  'गंभीर': ['गंभीर', 'Severe'],
+  'अब क्या करना है': ['आता काय करायचं', 'What to do now'],
+  'रेफ़र कर दिया': ['रेफर केलं', 'Referred'],
+  'कल करूँगी': ['उद्या करेन', 'Tomorrow'],
+  'बस': ['झालं', 'Done'],
+  'फ़ोन से सेव हुआ': ['फोनवरून सेव्ह झालं', 'Saved by phone'],
+  'सेव हो गया': ['सेव्ह झालं', 'Saved'],
+  'पिछले महीने से वज़न नहीं बढ़ा': ['मागच्या महिन्यापासून वजन वाढलं नाही', 'No weight gained since last month'],
+  'की लड़की': ['च्या मुलीसाठी', 'girl'],
+  'के लड़के': ['च्या मुलासाठी', 'boy'],
+  'कल रेफ़र करना है': ['उद्या रेफर करायचं आहे', 'Refer tomorrow'],
+  'पूछ रही हूँ': ['विचारत आहे', 'Asking'],
+  'या ऊपर सही बच्चे को छू लीजिए': ['किंवा वर योग्य बाळावर दाबा', 'or tap the right child above'],
+  'एक महीने में इतना फ़र्क़ नहीं होता। शायद मैंने ग़लत सुना।': ['एका महिन्यात इतका फरक पडत नाही. कदाचित मी चुकीचं ऐकलं.', 'That much change in one month is unlikely. I may have misheard.'],
+  'पिछले महीने': ['मागच्या महिन्यात', 'Last month'],
+  'आज सुना': ['आज ऐकलं', 'Heard today'],
+  'अभी छोड़ दें, बाद में भरेंगे': ['आत्ता राहू द्या, नंतर भरू', 'Skip for now, fill in later'],
+  'कौन सी': ['कोणती', 'Which'],
+  'कौन सा': ['कोणता', 'Which'],
+  'कौन सा बच्चा?': ['कोणतं बाळ?', 'Which child?'],
+  'दो नाम सुनाई दिए।': ['दोन नावं ऐकू आली.', 'I heard two names.'],
+  'इन पर ध्यान देना है': ['यांच्याकडे लक्ष द्यायचं आहे', 'Needs attention'],
+  'फ़ॉर्म भर गया': ['फॉर्म भरला', 'form filled'],
+  'देखें': ['पाहा', 'View'],
+  'फ़ोन में सेव है': ['फोनमध्ये सेव्ह आहे', 'Saved on the phone'],
+  'फ़ोन में सेव': ['फोनमध्ये सेव्ह', 'Saved on phone'],
+  'नेटवर्क न हो तब भी रिकॉर्ड नहीं खोता': ['नेटवर्क नसलं तरी नोंद हरवत नाही', 'Records are kept even with no network'],
+  'सुनाओ': ['ऐकवा', 'Read aloud'],
+  'ठीक है': ['ठीक आहे', 'OK'],
+  'वृद्धि निगरानी फ़ॉर्म': ['वाढ निरीक्षण फॉर्म', 'Growth monitoring form'],
+  'यह सरकारी ऐप के फ़ॉर्म की नक़ल है। दर्ज ने इसे आपकी आवाज़ से भरा है, आपने कुछ टाइप नहीं किया।': ['ही सरकारी ॲपच्या फॉर्मची प्रतिकृती आहे. दर्जने तो तुमच्या आवाजाने भरला, तुम्ही काहीही टाइप केलं नाही.', "This is a replica of the government app's form. Darz filled it from your voice. You typed nothing."],
+  'बच्चा': ['बाळ', 'Child'],
+  'उम्र': ['वय', 'Age'],
+  'स्थिति': ['स्थिती', 'Status'],
+  'आज अभी कोई रिकॉर्ड नहीं।': ['आज अजून एकही नोंद नाही.', 'No records yet today.'],
+  'आज का काम पूरा': ['आजचं काम पूर्ण', "Today's work is done"],
+  'आज अब तक': ['आज आत्तापर्यंत', 'Today so far'],
+  'NRC रेफ़र कर दिया': ['NRC ला रेफर केलं', 'Referred to NRC'],
+  'कल NRC रेफ़र करना है': ['उद्या NRC ला रेफर करायचं आहे', 'Refer to NRC tomorrow'],
+  'NRC रेफ़र करना बाकी है': ['NRC ला रेफर करायचं बाकी आहे', 'NRC referral pending'],
+  'सामान्य': ['नेहमीचा', 'Normal'],
+  'आज': ['आज', 'Today'],
+  'बच्चे तौले': ['बाळांचं वजन झालं', 'children weighed'],
+  'मैं किस भाषा में बोलती हूँ': ['मी कोणत्या भाषेत बोलते', 'The language I speak'],
+  'दर्ज कितनी तेज़ बोले': ['दर्ज किती वेगाने बोलेल', 'How fast Darz speaks'],
+  'धीरे': ['हळू', 'Slow'],
+  'लगाएँ': ['बसवा', 'Install'],
+  'सुनना: चालू है।': ['ऐकणं: सुरू आहे.', 'Listening: working.'],
+  'सुनना: इस ब्राउज़र में नहीं चलता। Chrome में खोलिए।': ['ऐकणं: या ब्राउझरमध्ये चालत नाही. Chrome मध्ये उघडा.', 'Listening: not available in this browser. Open in Chrome.'],
+  'हिंदी आवाज़: मिल गई।': ['हिंदी आवाज: मिळाला.', 'Hindi voice: found.'],
+  'हिंदी आवाज़: इस फ़ोन में नहीं मिली, इसलिए आवाज़ अलग लग सकती है।': ['हिंदी आवाज: या फोनमध्ये नाही, म्हणून आवाज वेगळा वाटू शकतो.', 'Hindi voice: not on this phone, so the voice may sound different.'],
+  'दर्ज फ़ोन में लगा है': ['दर्ज फोनमध्ये बसवलं आहे', 'Darz is installed on this phone'],
+  'दर्ज को फ़ोन में लगाइए': ['दर्ज फोनमध्ये बसवा', 'Install Darz on this phone'],
+  'होम स्क्रीन से सीधे खुलता है।': ['होम स्क्रीनवरून थेट उघडतं.', 'Opens straight from the home screen.'],
+  'नीचे “शेयर” छूकर “होम स्क्रीन में जोड़ें” चुनिए।': ['खाली “शेअर” दाबून “होम स्क्रीनवर जोडा” निवडा.', 'Tap “Share” below, then “Add to Home Screen”.'],
+  'होम स्क्रीन पर ऐप की तरह खुलेगा।': ['होम स्क्रीनवर ॲपसारखं उघडेल.', 'It will open like an app from the home screen.'],
+  'आंगनवाड़ी कार्यकर्ता': ['अंगणवाडी सेविका', 'Anganwadi worker'],
+  'केंद्र': ['केंद्र', 'Centre'],
+  'आवाज़ जाँचें': ['आवाज तपासा', 'Check voice'],
+  'चलाना सीखें': ['कसं वापरायचं', 'How to use'],
+  'आज के रिकॉर्ड मिटाएँ': ['आजच्या नोंदी पुसा', "Clear today's records"],
+  'आज का वज़न': ['आजचं वजन', "Today's weighing"],
+  'पिछली बार': ['मागच्या वेळी', 'last time'],
+  'फिर': ['नंतर', 'Then'],
+  'हो गए': ['झाली', 'Done'],
+  'अभी कुछ सेव नहीं किया।': ['अजून काहीही सेव्ह केलेलं नाही.', 'Nothing has been saved yet.'],
+  'दोबारा बोलिए': ['पुन्हा सांगा', 'again, please'],
+  'ठीक': ['ठीक', 'Fine'],
+  'वज़न कम': ['वजन कमी', 'Underweight'],
+  'लाल ज़ोन': ['लाल झोन', 'Red zone'],
+  'पीला ज़ोन': ['पिवळा झोन', 'Yellow zone'],
+  'हरा ज़ोन': ['हिरवा झोन', 'Green zone'],
+  'गंभीर कुपोषण': ['तीव्र कुपोषण', 'Severe malnutrition'],
+  'वज़न कम है': ['वजन कमी आहे', 'Underweight'],
+  'विकास ठीक है': ['वाढ ठीक आहे', 'Growing well'],
+  'आज ही NRC भेजिए': ['आजच NRC ला पाठवा', 'Send to the NRC today'],
+  'पोषण की सलाह दीजिए': ['पोषणाचा सल्ला द्या', 'Give nutrition advice'],
+  'कुछ नहीं करना': ['काही करायची गरज नाही', 'Nothing to do'],
+  'NRC यानी पोषण पुनर्वास केंद्र, जहाँ बहुत दुबले बच्चों का इलाज होता है।': ['NRC म्हणजे पोषण पुनर्वसन केंद्र, जिथे खूप अशक्त बाळांवर उपचार होतात.', 'NRC is the Nutrition Rehabilitation Centre, where very thin children are treated.'],
+  '15 दिन में दोबारा तौलिए।': ['15 दिवसांनी पुन्हा वजन करा.', 'Weigh again in 15 days.'],
+  'अगले महीने फिर तौलिए।': ['पुढच्या महिन्यात पुन्हा वजन करा.', 'Weigh again next month.'],
+  'मेरी प्रोफ़ाइल': ['माझी प्रोफाइल', 'My profile'],
+  'वापस': ['मागे', 'Back'],
+  'यहाँ लिखिए…': ['इथे लिहा…', 'Type here…'],
+  'लिखकर बताइए': ['लिहून सांगा', 'Type it'],
+  'बाकी': ['बाकी', 'to go'],
+  'बच्चे तौले गए': ['बाळांचं वजन झालं', 'children weighed'],
+  'बच्चों का रिकॉर्ड': ['बाळांच्या नोंदी', "children's records"],
+  'ग्राम': ['ग्रॅम', 'g'],
+  'आज के सभी रिकॉर्ड मिटा दें?': ['आजच्या सगळ्या नोंदी पुसायच्या?', "Clear all of today's records?"],
+};
+
+export const tx = (l: Lang, hi: string): string => (l === 'hi' ? hi : D[hi]?.[l === 'mr' ? 0 : 1] ?? hi);
+const lang = (): Lang => store.get().lang;
+/** A screen line in the language she chose. */
+export const t = (hi: string): string => tx(lang(), hi);
+/** A child's name as shown: Devanagari for Hindi and Marathi, Roman for English. */
+export const nm = (c: Child): string => nameIn(lang(), c);
+export const firstNm = (c: Child): string => firstIn(lang(), c);
+/** "2 साल 3 महीने", "2 वर्षं 3 महिने", "2 y 3 m". */
+export function ageL(months: number): string {
+  const l = lang();
+  if (l === 'hi') return showAge(months);
+  const y = Math.floor(months / 12);
+  const m = months % 12;
+  const parts: string[] = [];
+  if (l === 'en') { if (y) parts.push(`${y} y`); if (m) parts.push(`${m} m`); return parts.join(' ') || 'newborn'; }
+  if (y) parts.push(`${y} ${y === 1 ? 'वर्ष' : 'वर्षं'}`);
+  if (m) parts.push(`${m} ${m === 1 ? 'महिना' : 'महिने'}`);
+  return parts.join(' ') || 'नवजात';
+}
+
+const pick = <A,>(hi: A, mr: A, en: A): A => { const l = lang(); return l === 'hi' ? hi : l === 'mr' ? mr : en; };
+/** Weight gained or lost since last month, as the chip on the result screen shows it. */
+export const gainL = (g: number): string => g > 0
+  ? pick(`पिछले महीने से +${g} ग्राम`, `मागच्या महिन्यापासून +${g} ग्रॅम`, `+${g} g since last month`)
+  : g === 0 ? t('पिछले महीने से वज़न नहीं बढ़ा')
+  : pick(`पिछले महीने से ${-g} ग्राम कम`, `मागच्या महिन्यापेक्षा ${-g} ग्रॅम कमी`, `${-g} g less than last month`);
+/** The WHO line under the scale: what the two cut-offs are for a child of this height. */
+export const whoL = (height: string, under2: boolean, girl: boolean, sd3: string, sd2: string): string => pick(
+  `${height} सेमी ${under2 ? 'लंबाई' : 'ऊँचाई'} ${girl ? 'की लड़की' : 'के लड़के'} के लिए WHO मानक: ${sd3} किलो से कम गंभीर, ${sd2} किलो से कम वज़न कम।`,
+  `${height} सेंमी उंचीच्या ${girl ? 'मुलीसाठी' : 'मुलासाठी'} WHO मानक: ${sd3} किलोपेक्षा कमी गंभीर, ${sd2} किलोपेक्षा कमी म्हणजे वजन कमी.`,
+  `WHO standard for a ${girl ? 'girl' : 'boy'} ${height} cm ${under2 ? 'long' : 'tall'}: below ${sd3} kg is severe, below ${sd2} kg is underweight.`);
+export const fromL = (kg: string): string => pick(`${kg} से`, `${kg} पासून`, `from ${kg}`);
+export const fineFromL = (kg: string): string => pick(`${kg} किलो से ठीक`, `${kg} किलोपासून ठीक`, `fine from ${kg} kg`);
+export const onlyL = (word: string): string => pick(`सिर्फ़ ${word} बोलिए`, `फक्त ${word} सांगा`, `Say only the ${word.toLowerCase()}`);
+export const againL = (word: string): string => pick(`${word} दोबारा बोलिए`, `${word} पुन्हा सांगा`, `Say the ${word.toLowerCase()} again`);
+export const otherFineL = (word: string, value: string, unit: string): string => pick(`${word} ठीक है: ${value} ${unit}। `, `${word} बरोबर आहे: ${value} ${unit}. `, `${word} is fine: ${value} ${unit}. `);
+export const sameNameL = (n: number): string => pick(`इस नाम के ${n} बच्चे हैं।`, `या नावाची ${n} बाळं आहेत.`, `There are ${n} children with this name.`);
+export const sayThisL = (what: string): string => pick(`बोलिए: “${what}”`, `म्हणा: “${what}”`, `Say “${what}”`);
+export const weighAgainL = (date: string): string => pick(`${date} को दोबारा तौलना है`, `${date} ला पुन्हा वजन करायचं आहे`, `Weigh again on ${date}`);
+/** "रविवार, 13 दिसंबर" for Hindi (unchanged); the phone's own Marathi or English date otherwise. */
+export function dateL(hi: string, daysAhead = 0, weekday = true): string {
+  const l = lang();
+  if (l === 'hi') return hi;
+  return new Date(Date.now() + daysAhead * 86400000).toLocaleDateString(l === 'mr' ? 'mr-IN' : 'en-IN', { ...(weekday ? { weekday: 'long' as const } : {}), day: 'numeric', month: 'long' });
+}
+/** The age-and-sex tag that tells two children of one name apart: "2 साल वाली", "2 वर्षांची", "the 2-year-old girl". */
+export function tagL(months: number, sex: 'M' | 'F', hi: string): string {
+  const l = lang();
+  if (l === 'hi') return hi;
+  const y = months >= 12; const n = y ? Math.floor(months / 12) : months;
+  if (l === 'en') return `the ${n}-${y ? 'year' : 'month'}-old ${sex === 'F' ? 'girl' : 'boy'}`;
+  return `${n} ${y ? (n === 1 ? 'वर्षाच' : 'वर्षांच') : (n === 1 ? 'महिन्याच' : 'महिन्यांच')}${sex === 'F' ? 'ी' : 'ा'}`;
+}

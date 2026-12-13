@@ -22,7 +22,7 @@ export const emptyDraft = (childId?: string): Draft => ({
 });
 
 export type View =
-  | { name: 'home'; toast?: string }
+  | { name: 'home'; toast?: string; /** The child she said did not come today. */ absent?: string }
   | { name: 'listen'; purpose: 'visit' | 'name' | Field; draft: Draft; feed?: string }
   | { name: 'which'; draft: Draft }
   | { name: 'check'; field: Field; draft: Draft }

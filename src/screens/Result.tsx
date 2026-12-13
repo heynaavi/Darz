@@ -5,10 +5,12 @@ import { matchChild } from '../lib/match';
 import { parseUtterance } from '../lib/parse';
 import { fmt } from '../lib/numbers';
 import { store, useStore, today } from '../lib/store';
+import { T } from '../lib/lang';
 import { ZONES } from '../lib/zones';
-import { gainLine } from '../lib/say';
+import { gainLine, resultLine } from '../lib/say';
 import { listen, speak, beep, buzz, canListen, newToken, live, cancelVoice, hush } from '../lib/speech';
 import { ChildFace, Icon, Orb, reduceMotion, useScreenIn } from '../ui/bits';
+import { t, nm, gainL, whoL, fromL, fineFromL } from '../lib/tx';
 import type { Sink } from '../types';
 
 /** The answer she weighed the child for: which zone, and what to do now. */
@@ -19,6 +21,7 @@ export function Result({ childId, onNext, onDone, onVisit, setSink }: {
   const wash = useRef<HTMLDivElement>(null);
   const marker = useRef<HTMLDivElement>(null);
   const s = useStore();
+  const lang = s.lang;
   const rec = s.records.find((r) => r.childId === childId && r.date === today())!;
   const child = childById(childId);
   const z = ZONES[rec.zone];
@@ -61,9 +64,9 @@ export function Result({ childId, onNext, onDone, onVisit, setSink }: {
     (async () => {
       beep(rec.zone === 'green' ? 'ok' : 'warn');
       if (rec.zone === 'red') buzz([120, 80, 120, 80, 240]);
-      await speak([z.say(first), gainLine(child, rec.weight)].filter(Boolean).join(' '));
+      await speak(lang === 'hi' ? [z.say(first), gainLine(child, rec.weight)].filter(Boolean).join(' ') : resultLine(rec, lang));
       if (!live(t) || fed) return;
-      await speak('अगला बच्चा, या बस?');
+      await speak(T[lang].tailNext);
       if (!live(t) || fed) return;
       if (!canListen() || !navigator.onLine) { setMode('idle'); return; }
       beep('start');
@@ -83,22 +86,22 @@ export function Result({ childId, onNext, onDone, onVisit, setSink }: {
       <div className="scroll" style={{ position: 'relative' }}>
         <div className="pad" data-in style={{ paddingTop: 26, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
           <span className="pill" style={{ background: '#fff', color: z.deep, fontSize: 15, padding: '6px 14px 6px 10px', boxShadow: 'var(--shadow-s)' }}>
-            <i className="dot" style={{ background: z.solid, width: 12, height: 12 }} />{z.zoneName}
+            <i className="dot" style={{ background: z.solid, width: 12, height: 12 }} />{t(z.zoneName)}
           </span>
           <span className="muted" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 600 }}>
-            <Icon name={rec.via === 'phone' ? 'call' : 'check'} size={15} weight={2.8} />{rec.via === 'phone' ? 'फ़ोन से सेव हुआ' : 'सेव हो गया'} · फ़ॉर्म भर गया
+            <Icon name={rec.via === 'phone' ? 'call' : 'check'} size={15} weight={2.8} />{rec.via === 'phone' ? t('फ़ोन से सेव हुआ') : t('सेव हो गया')} · {t('फ़ॉर्म भर गया')}
           </span>
         </div>
 
         <div className="pad" style={{ paddingTop: 24 }}>
           <div data-in style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <ChildFace id={child.id} sex={child.sex} size={44} plain />
-            <span style={{ fontSize: 21, fontWeight: 700 }}>{child.nameHi}</span>
+            <span style={{ fontSize: 21, fontWeight: 700 }}>{nm(child)}</span>
           </div>
-          <h1 data-in style={{ marginTop: 10, fontSize: 46, fontWeight: 800, lineHeight: 1.18, letterSpacing: '-0.01em', color: z.deep }}>{z.headline}</h1>
-          <div data-in style={{ fontSize: 18, fontWeight: 600, color: '#3A3D44' }}>{fmt(rec.weight)} किलो · {fmt(rec.height)} सेमी</div>
+          <h1 data-in style={{ marginTop: 10, fontSize: 46, fontWeight: 800, lineHeight: 1.18, letterSpacing: '-0.01em', color: z.deep }}>{t(z.headline)}</h1>
+          <div data-in style={{ fontSize: 18, fontWeight: 600, color: '#3A3D44' }}>{fmt(rec.weight)} {t('किलो')} · {fmt(rec.height)} {t('सेमी')}</div>
           <span data-in className="gain" style={gain > 0 ? { background: ZONES.green.tint, color: ZONES.green.deep } : { background: ZONES.yellow.tint, color: ZONES.yellow.deep }}>
-            {gain > 0 ? `पिछले महीने से +${gain} ग्राम` : gain === 0 ? 'पिछले महीने से वज़न नहीं बढ़ा' : `पिछले महीने से ${-gain} ग्राम कम`}
+            {gainL(gain)}
           </span>
         </div>
 
@@ -113,35 +116,35 @@ export function Result({ childId, onNext, onDone, onVisit, setSink }: {
             {(['red', 'yellow', 'green'] as const).map((k) => <i key={k} style={{ height: 12, borderRadius: 6, background: rec.zone === k ? ZONES[k].solid : '#E3DED3' }} />)}
           </div>
           <div className="muted" style={{ display: 'grid', gridTemplateColumns: `${p3}fr ${p2 - p3}fr ${100 - p2}fr`, gap: 4, fontSize: 13, fontWeight: 600, marginTop: 6 }}>
-            <span>गंभीर</span>
-            <span style={{ whiteSpace: 'nowrap' }}>{rec.sd3.toFixed(1)} से</span>
-            <span>{rec.sd2.toFixed(1)} किलो से ठीक</span>
+            <span>{t('गंभीर')}</span>
+            <span style={{ whiteSpace: 'nowrap' }}>{fromL(rec.sd3.toFixed(1))}</span>
+            <span>{fineFromL(rec.sd2.toFixed(1))}</span>
           </div>
           <p className="muted" style={{ marginTop: 10, fontSize: 15, lineHeight: 1.45 }}>
-            {fmt(rec.height)} सेमी {child.ageMonths < 24 ? 'लंबाई' : 'ऊँचाई'} {child.sex === 'F' ? 'की लड़की' : 'के लड़के'} के लिए WHO मानक: {rec.sd3.toFixed(1)} किलो से कम गंभीर, {rec.sd2.toFixed(1)} किलो से कम वज़न कम।
+            {whoL(fmt(rec.height), child.ageMonths < 24, child.sex === 'F', rec.sd3.toFixed(1), rec.sd2.toFixed(1))}
           </p>
         </div>
 
         <div className="card" data-in style={{ margin: '20px 22px 16px', padding: '18px 20px 20px', display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <span className="label">अब क्या करना है</span>
-          <span style={{ fontSize: 27, fontWeight: 800, lineHeight: 1.3 }}>{z.action}</span>
-          <span className="muted" style={{ fontSize: 16, lineHeight: 1.45 }}>{z.sub}</span>
+          <span className="label">{t('अब क्या करना है')}</span>
+          <span style={{ fontSize: 27, fontWeight: 800, lineHeight: 1.3 }}>{t(z.action)}</span>
+          <span className="muted" style={{ fontSize: 16, lineHeight: 1.45 }}>{t(z.sub)}</span>
           {rec.zone === 'red' && (rec.referral
             ? <span className="pill" style={{ marginTop: 12, alignSelf: 'flex-start', background: 'var(--soft)', fontSize: 16, padding: '8px 14px' }}>
-                <Icon name="check" size={18} weight={2.8} />{rec.referral === 'done' ? 'रेफ़र कर दिया' : 'कल रेफ़र करना है'}
+                <Icon name="check" size={18} weight={2.8} />{rec.referral === 'done' ? t('रेफ़र कर दिया') : t('कल रेफ़र करना है')}
               </span>
             : <div style={{ marginTop: 14, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                <button className="btn ink" style={{ minHeight: 56, fontSize: 18 }} onClick={() => store.setReferral(childId, 'done')}>रेफ़र कर दिया</button>
-                <button className="btn soft" style={{ minHeight: 56, fontSize: 18 }} onClick={() => store.setReferral(childId, 'tomorrow')}>कल करूँगी</button>
+                <button className="btn ink" style={{ minHeight: 56, fontSize: 18 }} onClick={() => store.setReferral(childId, 'done')}>{t('रेफ़र कर दिया')}</button>
+                <button className="btn soft" style={{ minHeight: 56, fontSize: 18 }} onClick={() => store.setReferral(childId, 'tomorrow')}>{t('कल करूँगी')}</button>
               </div>)}
         </div>
       </div>
 
       <div className="bottom" data-in style={{ position: 'relative', display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 12, paddingTop: 8 }}>
         <button className="btn brand" style={{ minHeight: 66, fontWeight: 800 }} onClick={onNext}>
-          {mode === 'listening' ? <Orb size={30} mode="listening" loud={loud} /> : <Icon name="mic" size={22} color="#fff" weight={2.2} />}अगला बच्चा
+          {mode === 'listening' ? <Orb size={30} mode="listening" loud={loud} /> : <Icon name="mic" size={22} color="#fff" weight={2.2} />}{t('अगला बच्चा')}
         </button>
-        <button className="btn white" style={{ minHeight: 66, fontSize: 20 }} onClick={onDone}>बस</button>
+        <button className="btn white" style={{ minHeight: 66, fontSize: 20 }} onClick={onDone}>{t('बस')}</button>
       </div>
     </div>
   );

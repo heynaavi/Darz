@@ -4,13 +4,16 @@ import { HI_NUM, fmt, sayHeight, sayWeight, showAge } from '../lib/numbers';
 import { listen, speak, beep, canListen, newToken, live, cancelVoice, hush } from '../lib/speech';
 import { ChildFace, Icon, Orb, useScreenIn } from '../ui/bits';
 import type { Draft, Field, Sink } from '../types';
+import { useLang } from '../lib/store';
+import { t, nm, firstNm, ageL, againL, onlyL, otherFineL, sameNameL, sayThisL, tagL } from '../lib/tx';
+import { whichLine, checkLine } from '../lib/say';
 
 function SayBar({ onReplay }: { onReplay(): void }) {
   return (
     <div className="saybar">
       <Icon name="speaker" size={22} color="var(--brand)" weight={2} />
-      <span style={{ flex: 1 }}>पूछ रही हूँ</span>
-      <button className="press" onClick={onReplay}>फिर सुनाओ</button>
+      <span style={{ flex: 1 }}>{t('पूछ रही हूँ')}</span>
+      <button className="press" onClick={onReplay}>{t('फिर सुनाओ')}</button>
     </div>
   );
 }
@@ -56,24 +59,26 @@ export function WhichChild({ draft, onPick, onText, onCancel, setSink }: {
     const n = y ? y : months;
     return `${spoken ? HI_NUM[n] : n} ${y ? 'साल' : 'महीने'} ${sex === 'F' ? 'वाली' : 'वाला'}`;
   };
-  const q = `इस नाम के ${HI_NUM[kids.length]} बच्चे हैं। ${kids[0].sex === 'F' ? 'कौन सी' : 'कौन सा'} ${first}? ` + kids.map((k) => tag(k.ageMonths, k.sex, true)).join(', या ') + '?';
-  const { mode, loud, heard, again } = useAsk(q, onText, setSink);
+  const sameName = kids.every((k) => k.nameHi.split(' ')[0] === first);
+  const q = !sameName ? 'किस बच्चे का रिकॉर्ड है? ' + kids.map((k) => k.nameHi).join(', या ') + '?' : `इस नाम के ${HI_NUM[kids.length]} बच्चे हैं। ${kids[0].sex === 'F' ? 'कौन सी' : 'कौन सा'} ${first}? ` + kids.map((k) => tag(k.ageMonths, k.sex, true)).join(', या ') + '?';
+  const lang = useLang();
+  const { mode, loud, heard, again } = useAsk(lang === 'hi' ? q : whichLine(draft, lang), onText, setSink);
 
   return (
     <div className="screen" ref={ref}>
       <div className="pad" data-in style={{ paddingTop: 24 }}><SayBar onReplay={again} /></div>
       <div className="pad" data-in style={{ paddingTop: 24 }}>
-        <h1 style={{ fontSize: 36, fontWeight: 800, lineHeight: 1.25 }}>{kids[0].sex === 'F' ? 'कौन सी' : 'कौन सा'} {first}?</h1>
-        <span className="muted" style={{ fontSize: 18 }}>इस नाम के {kids.length} बच्चे हैं।</span>
+        <h1 style={{ fontSize: 36, fontWeight: 800, lineHeight: 1.25 }}>{sameName ? `${kids[0].sex === 'F' ? t('कौन सी') : t('कौन सा')} ${firstNm(kids[0])}?` : t('कौन सा बच्चा?')}</h1>
+        <span className="muted" style={{ fontSize: 18 }}>{sameName ? sameNameL(kids.length) : t('दो नाम सुनाई दिए।')}</span>
       </div>
       <div className="scroll pad" style={{ paddingTop: 20, paddingBottom: 12, display: 'flex', flexDirection: 'column', gap: 14 }}>
         {kids.map((k) => (
           <button key={k.id} data-in className="card press" onClick={() => onPick(k.id)} style={{ padding: '18px 20px', display: 'flex', alignItems: 'center', gap: 16, width: '100%' }}>
             <ChildFace id={k.id} sex={k.sex} size={64} />
             <span style={{ flex: 1 }}>
-              <span style={{ display: 'block', fontSize: 30, fontWeight: 800, lineHeight: 1.2 }}>{tag(k.ageMonths, k.sex, false)}</span>
-              <span style={{ display: 'block', fontSize: 19, fontWeight: 600, lineHeight: 1.35 }}>{k.nameHi}</span>
-              <span className="sub" style={{ display: 'block', fontSize: 15 }}>{showAge(k.ageMonths)} · पिछली बार {fmt(k.last.weight)} किलो</span>
+              <span style={{ display: 'block', fontSize: 30, fontWeight: 800, lineHeight: 1.2 }}>{sameName ? tagL(k.ageMonths, k.sex, tag(k.ageMonths, k.sex, false)) : firstNm(k)}</span>
+              <span style={{ display: 'block', fontSize: 19, fontWeight: 600, lineHeight: 1.35 }}>{nm(k)}</span>
+              <span className="sub" style={{ display: 'block', fontSize: 15 }}>{ageL(k.ageMonths)} · {t('पिछली बार')} {fmt(k.last.weight)} {t('किलो')}</span>
             </span>
           </button>
         ))}
@@ -81,10 +86,10 @@ export function WhichChild({ draft, onPick, onText, onCancel, setSink }: {
       <div className="sheet" data-in style={{ alignItems: 'center', gap: 8 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 36 }}>
           {mode === 'listening' && <Orb size={34} mode="listening" loud={loud} />}
-          <span style={{ fontSize: 20, fontWeight: 700 }}>{heard ? `“${heard}”` : mode === 'speaking' ? 'सुनिए…' : `बोलिए: “${tag(kids[0].ageMonths, kids[0].sex, true)}”`}</span>
+          <span style={{ fontSize: 20, fontWeight: 700 }}>{heard ? `“${heard}”` : mode === 'speaking' ? t('सुनिए…') : sayThisL(sameName ? tagL(kids[0].ageMonths, kids[0].sex, tag(kids[0].ageMonths, kids[0].sex, true)) : firstNm(kids[0]))}</span>
         </div>
-        <span className="muted" style={{ fontSize: 16 }}>या ऊपर सही बच्चे को छू लीजिए</span>
-        <button className="muted press" style={{ minHeight: 44, fontSize: 16, fontWeight: 600 }} onClick={onCancel}>रद्द करें</button>
+        <span className="muted" style={{ fontSize: 16 }}>{t('या ऊपर सही बच्चे को छू लीजिए')}</span>
+        <button className="muted press" style={{ minHeight: 44, fontSize: 16, fontWeight: 600 }} onClick={onCancel}>{t('रद्द करें')}</button>
       </div>
     </div>
   );
@@ -99,11 +104,12 @@ export function CheckValue({ draft, field, onText, onSkip, setSink }: {
   const heardValue = draft[field]!;
   const last = child.last[field];
   const isW = field === 'weight';
-  const word = isW ? 'वज़न' : 'लंबाई';
-  const unit = isW ? 'किलो' : 'सेमी';
+  const word = isW ? t('वज़न') : t('लंबाई');
+  const unit = isW ? t('किलो') : t('सेमी');
   const say = isW ? sayWeight : sayHeight;
   const q = `पिछले महीने ${word} ${say(last)} था। आज ${say(heardValue)} सुन रही हूँ। सही ${word} बोलिए।`;
-  const { mode, loud, heard, again } = useAsk(q, onText, setSink);
+  const lang = useLang();
+  const { mode, loud, heard, again } = useAsk(lang === 'hi' ? q : checkLine(draft, field, lang), onText, setSink);
   const other = isW ? draft.height : draft.weight;
 
   return (
@@ -111,19 +117,19 @@ export function CheckValue({ draft, field, onText, onSkip, setSink }: {
       <div className="pad" data-in style={{ paddingTop: 24 }}><SayBar onReplay={again} /></div>
       <div className="scroll">
         <div className="pad" data-in style={{ paddingTop: 24, display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <span className="muted" style={{ fontSize: 17, fontWeight: 600 }}>{child.nameHi}</span>
-          <h1 style={{ fontSize: 34, fontWeight: 800, lineHeight: 1.25 }}>{word} दोबारा बोलिए</h1>
-          <span className="muted" style={{ fontSize: 18, lineHeight: 1.45 }}>एक महीने में इतना फ़र्क़ नहीं होता। शायद मैंने ग़लत सुना।</span>
+          <span className="muted" style={{ fontSize: 17, fontWeight: 600 }}>{nm(child)}</span>
+          <h1 style={{ fontSize: 34, fontWeight: 800, lineHeight: 1.25 }}>{againL(word)}</h1>
+          <span className="muted" style={{ fontSize: 18, lineHeight: 1.45 }}>{t('एक महीने में इतना फ़र्क़ नहीं होता। शायद मैंने ग़लत सुना।')}</span>
         </div>
         <div className="card" data-in style={{ margin: '20px 22px 0', padding: '18px 20px', display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', gap: 10 }}>
           <div>
-            <div className="label" style={{ fontSize: 15 }}>पिछले महीने</div>
+            <div className="label" style={{ fontSize: 15 }}>{t('पिछले महीने')}</div>
             <div style={{ fontSize: 52, fontWeight: 800, lineHeight: 1.1, letterSpacing: '-0.03em' }}>{fmt(last)}</div>
             <div className="muted" style={{ fontSize: 17, fontWeight: 600 }}>{unit}</div>
           </div>
           <Icon name="arrow" size={26} color="var(--ink3)" weight={2} />
           <div style={{ paddingLeft: 8 }}>
-            <div className="label" style={{ fontSize: 15 }}>आज सुना</div>
+            <div className="label" style={{ fontSize: 15 }}>{t('आज सुना')}</div>
             <div style={{ fontSize: 52, fontWeight: 800, lineHeight: 1.1, letterSpacing: '-0.03em', color: 'var(--ink3)', textDecoration: 'line-through', textDecorationThickness: 3 }}>{fmt(heardValue)}</div>
             <div className="muted" style={{ fontSize: 17, fontWeight: 600 }}>{unit} ?</div>
           </div>
@@ -131,14 +137,14 @@ export function CheckValue({ draft, field, onText, onSkip, setSink }: {
         <div className="rowcard" data-in style={{ margin: '14px 22px 12px', width: 'auto', padding: '12px 16px' }}>
           <Icon name="check" size={22} weight={2.6} />
           <span style={{ fontSize: 17, fontWeight: 600 }}>
-            {other !== undefined ? `${isW ? 'लंबाई' : 'वज़न'} ठीक है: ${fmt(other)} ${isW ? 'सेमी' : 'किलो'}। ` : ''}अभी कुछ सेव नहीं किया।
+            {other !== undefined ? otherFineL(isW ? t('लंबाई') : t('वज़न'), fmt(other), isW ? t('सेमी') : t('किलो')) : ''}{t('अभी कुछ सेव नहीं किया।')}
           </span>
         </div>
       </div>
       <div className="dock" data-in>
-        <button className="halo press" onClick={again} aria-label={`सिर्फ़ ${word} बोलिए`}><Orb mode={mode === 'listening' ? 'listening' : mode === 'speaking' ? 'busy' : 'idle'} loud={loud} /></button>
-        <span style={{ marginTop: 12, fontSize: 22, fontWeight: 800, lineHeight: 1.25, textAlign: 'center' }}>{heard ? `“${heard}”` : `सिर्फ़ ${word} बोलिए`}</span>
-        <button className="muted press" style={{ minHeight: 44, fontSize: 16, fontWeight: 600 }} onClick={onSkip}>अभी छोड़ दें, बाद में भरेंगे</button>
+        <button className="halo press" onClick={again} aria-label={onlyL(word)}><Orb mode={mode === 'listening' ? 'listening' : mode === 'speaking' ? 'busy' : 'idle'} loud={loud} /></button>
+        <span style={{ marginTop: 12, fontSize: 22, fontWeight: 800, lineHeight: 1.25, textAlign: 'center' }}>{heard ? `“${heard}”` : onlyL(word)}</span>
+        <button className="muted press" style={{ minHeight: 44, fontSize: 16, fontWeight: 600 }} onClick={onSkip}>{t('अभी छोड़ दें, बाद में भरेंगे')}</button>
       </div>
     </div>
   );

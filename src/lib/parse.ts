@@ -25,11 +25,15 @@ export interface Parsed {
   repeat: boolean;
   /** "ruko", "ek minute": she needs a moment, usually to weigh the child. */
   wait: boolean;
+  /** The height was said in feet or inches and turned into centimetres. */
+  feet?: boolean;
+  /** "aaj nahi aaya": the child did not come today. */
+  absent?: boolean;
 }
 
-const UNIT_TAGS: Tag[] = ['KILO', 'GRAM', 'CM', 'YEAR', 'MONTH', 'DAY', 'HUNDRED', 'THOUSAND', 'WAIT'];
+const UNIT_TAGS: Tag[] = ['KILO', 'GRAM', 'CM', 'FEET', 'INCH', 'YEAR', 'MONTH', 'DAY', 'HUNDRED', 'THOUSAND', 'WAIT'];
 // Units that start a new quantity: a number in front of one of these is not the tail of the previous number.
-const OWNS_NUMBER: Tag[] = ['KILO', 'YEAR', 'MONTH', 'DAY', 'HUNDRED', 'THOUSAND', 'WAIT'];
+const OWNS_NUMBER: Tag[] = ['KILO', 'FEET', 'INCH', 'YEAR', 'MONTH', 'DAY', 'HUNDRED', 'THOUSAND', 'WAIT'];
 const ILL: Partial<Record<Tag, string>> = {
   ILL_DAST: 'दस्त', ILL_BUKHAR: 'बुखार', ILL_KHANSI: 'खांसी', ILL_ULTI: 'उल्टी', ILL_SARDI: 'सर्दी',
 };
@@ -40,7 +44,7 @@ const tagAt = (toks: Tok[], i: number): Tag | undefined => {
 };
 
 /** Reads one spoken number starting at i: "saade aath", "teen sau", "chaurasi point paanch", "84.5". */
-export function readNumber(toks: Tok[], i: number): { v: number; next: number } | null {
+export function readNumber(toks: Tok[], i: number, tail = true): { v: number; next: number } | null {
   let add = 0;
   const first = tagAt(toks, i);
   if (first === 'ONE_HALF') return { v: 1.5, next: i + 1 };
@@ -69,7 +73,7 @@ export function readNumber(toks: Tok[], i: number): { v: number; next: number } 
     i++;
     const more = toks[i];
     // "ek sau paanch" = 105, but not "teen sau gram do din": a number that owns a unit is not ours.
-    if (more && more.k === 'num' && more.v < 100 && !OWNS_NUMBER.includes(tagAt(toks, i + 1) as Tag)) {
+    if (tail && more && more.k === 'num' && more.v < 100 && !OWNS_NUMBER.includes(tagAt(toks, i + 1) as Tag)) {
       v += more.v;
       i++;
     }
@@ -144,11 +148,21 @@ export function parseUtterance(text: string, hint?: Field): Parsed {
     if (unit === 'KILO') {
       i++;
       let kg = num.v;
-      const g = readNumber(toks, i);
+      const g = readNumber(toks, i, false);
       if (g) {
-        const after = tagAt(toks, g.next);
-        if (after === 'GRAM') { kg += g.v / 1000; i = g.next + 1; }
-        else if (g.v >= 100 && g.v < 1000 && !UNIT_TAGS.includes(after as Tag)) { kg += g.v / 1000; i = g.next; }
+        let grams = g.v;
+        let end = g.next;
+        // "aath sau pachas gram" is 850 grams, but in "aath sau, chhiyasi centimeter" the 86 is her height.
+        const t = toks[end];
+        if (tagAt(toks, end - 1) === 'HUNDRED' && t && t.k === 'num' && t.v < 100 && Number.isInteger(t.v)) {
+          const afterTail = tagAt(toks, end + 1);
+          const ownsUnit = afterTail !== undefined && afterTail !== 'GRAM' && UNIT_TAGS.includes(afterTail);
+          const looksLikeHeight = afterTail !== 'GRAM' && t.v >= 55 && out.height === undefined;
+          if (!ownsUnit && !looksLikeHeight) { grams += t.v; end++; }
+        }
+        const after = tagAt(toks, end);
+        if (after === 'GRAM') { kg += grams / 1000; i = end + 1; }
+        else if (grams >= 100 && grams < 1000 && !UNIT_TAGS.includes(after as Tag)) { kg += grams / 1000; i = end; }
       }
       set('weight', kg, true);
     } else if (unit === 'GRAM') {
@@ -157,6 +171,18 @@ export function parseUtterance(text: string, hint?: Field): Parsed {
     } else if (unit === 'CM') {
       i++;
       set('height', num.v, true);
+    } else if (unit === 'FEET') {
+      // A tape in feet: "teen foot do inch". Turned into centimetres and read back, so she can catch it.
+      i++;
+      let cm = num.v * 30.48;
+      const inch = readNumber(toks, i);
+      if (inch && tagAt(toks, inch.next) === 'INCH') { cm += inch.v * 2.54; i = inch.next + 1; }
+      set('height', Math.round(cm * 2) / 2, false);
+      out.feet = true;
+    } else if (unit === 'INCH') {
+      i++;
+      set('height', Math.round(num.v * 2.54 * 2) / 2, false);
+      out.feet = true;
     } else if (unit === 'YEAR') { i++; years = num.v; }
     else if (unit === 'MONTH') { i++; months = num.v; }
     else if (unit === 'DAY') { i++; days = num.v; }
@@ -176,6 +202,10 @@ export function parseUtterance(text: string, hint?: Field): Parsed {
     const idx = out.notes.findIndex((n) => Object.values(ILL).includes(n));
     if (idx >= 0) out.notes[idx] = `${out.notes[idx]} · ${days} दिन से`;
   }
+  // Marathi "हो" is yes, but "हो गया" is Hindi for done, so it counts only when it stands alone.
+  if (/^\s*(ho|हो)[\s,.!]*((barobar|barabar|बरोबर|aahe|ahe|आहे)[\s,.!]*)*$/i.test(text.normalize('NFC'))) out.yes = true;
+  if (/(aal[ai]\s+nahi|आल[ाी]\s+नाही|did\s*n[o']?t\s+come|not\s+come|nahi[n]?\s+aa?y[aie]\b|नहीं\s+आ(या|ई|यी|ए)|\babsent\b|gair\s*haa?zir|गैर\s*हाज़?िर|अनुपस्थित|chhutti\s+par|छुट्टी\s+पर)/i.test(text.normalize('NFC'))) out.absent = true;
+  if (/(ho\s*ga?ya|हो\s*गया|that'?s\s*all)/i.test(text.normalize('NFC'))) out.done = true;
   if (/(next\s*week|agle\s*haft[ae]|अगले\s*हफ़?्ते|अगले\s*सप्ताह|नेक्स्ट\s*वीक)/i.test(text.normalize('NFC'))) out.followUp = 'अगले हफ़्ते';
   return out;
 }

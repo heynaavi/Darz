@@ -1,6 +1,7 @@
 // Records live on the phone, so a visit is never lost to a dead signal.
 import { useSyncExternalStore } from 'react';
 import type { Zone } from './growth';
+import { isLang, type Lang } from './lang';
 
 export interface Rec {
   childId: string;
@@ -19,15 +20,15 @@ export interface Rec {
   via?: 'app' | 'phone';
 }
 
-interface State { records: Rec[]; slow: boolean }
+interface State { records: Rec[]; slow: boolean; lang: Lang }
 
 const KEY = 'darz.v1';
-const empty: State = { records: [], slow: true };
+const empty: State = { records: [], slow: true, lang: 'hi' };
 
 function read(): State {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return { ...empty, ...JSON.parse(raw) };
+    if (raw) { const s = { ...empty, ...JSON.parse(raw) }; return isLang(s.lang) ? s : { ...s, lang: 'hi' }; }
   } catch { /* private mode or bad data: start clean */ }
   return empty;
 }
@@ -69,10 +70,13 @@ export const store = {
     emit();
   },
   setSlow(slow: boolean) { state = { ...state, slow }; emit(); },
-  reset() { state = { ...empty, slow: state.slow }; emit(); },
+  /** The language Darz speaks and listens in. */
+  setLang(lang: Lang) { if (lang !== state.lang) { state = { ...state, lang }; emit(); } },
+  reset() { state = { ...empty, slow: state.slow, lang: state.lang }; emit(); },
 };
 
 export const useStore = () => useSyncExternalStore(store.subscribe, store.get);
+export const useLang = () => useStore().lang;
 export const todays = (s: State) => s.records.filter((r) => r.date === today());
 
 const DAYS = ['रविवार', 'सोमवार', 'मंगलवार', 'बुधवार', 'गुरुवार', 'शुक्रवार', 'शनिवार'];

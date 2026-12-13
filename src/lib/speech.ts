@@ -1,6 +1,8 @@
 // Speech in and speech out, using what the browser already has. No keys, no server.
 // Listening: Chrome's speech recognition (needs internet). Speaking: the phone's own Hindi voice.
 
+import { localeOf, type Lang } from './lang';
+
 let token = 0;
 let currentRec: any = null;
 
@@ -58,7 +60,7 @@ export function listen(onInterim: (t: string) => void, onSound?: (on: boolean) =
       const startedAt = Date.now();
       rec = new Ctor();
       currentRec = rec;
-      rec.lang = 'hi-IN';
+      rec.lang = localeOf(speechLang);
       rec.interimResults = true;
       rec.continuous = false;
       rec.maxAlternatives = choose ? 5 : 1;
@@ -131,6 +133,10 @@ if (canSpeak()) {
 }
 export const hasHindiVoice = () => voices.some((v) => /^hi([-_]|$)/i.test(v.lang));
 
+let speechLang: Lang = 'hi';
+/** The language to listen for and to speak in. */
+export const setSpeechLang = (l: Lang) => { speechLang = l; };
+
 let slow = false;
 export const setSlow = (s: boolean) => { slow = s; };
 
@@ -149,10 +155,14 @@ export function forVoice(text: string): string {
 export function speak(text: string): Promise<void> {
   if (!canSpeak() || !text) return Promise.resolve();
   return new Promise((resolve) => {
-    const u = new SpeechSynthesisUtterance(forVoice(text));
-    u.lang = 'hi-IN';
-    const v = voices.find((x) => /^hi([-_]|$)/i.test(x.lang));
-    if (v) u.voice = v;
+    const u = new SpeechSynthesisUtterance(speechLang === 'en' ? text : forVoice(text));
+    u.lang = localeOf(speechLang);
+    // The phone's own voice for that language. Marathi falls back to the Hindi voice, which reads the same script.
+    const has = (re: RegExp) => voices.find((x) => re.test(x.lang));
+    const v = speechLang === 'en' ? has(/^en[-_]IN$/i) ?? has(/^en([-_]|$)/i)
+      : speechLang === 'mr' ? has(/^mr([-_]|$)/i) ?? has(/^hi([-_]|$)/i)
+      : has(/^hi([-_]|$)/i);
+    if (v) { u.voice = v; if (speechLang === 'mr' && /^hi/i.test(v.lang)) u.lang = 'hi-IN'; }
     u.rate = slow ? 0.8 : 0.95;
     let finished = false;
     const end = () => { if (!finished) { finished = true; window.clearTimeout(guard); resolve(); } };
