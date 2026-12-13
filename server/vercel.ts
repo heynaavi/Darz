@@ -1,0 +1,60 @@
+// The second reader as Vercel functions, so the hosted app (darz.qwee.ai) can ask Claude too.
+// Only the plain request-and-answer routes live here. The phone line and the test call need a
+// long-lived WebSocket server, which Vercel functions cannot hold: those stay in server/index.ts.
+//
+// Built into api/_lib/vercel.js by `npm run api:build` (the files in api/ re-export from it).
+// Keys are read from Vercel's own environment variables, never from the browser bundle.
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { reader } from './claude';
+import { understood, contextFor, canonical } from '../src/lib/reader';
+import type { View } from '../src/types';
+
+type Req = IncomingMessage & { body?: unknown };
+
+const json = (res: ServerResponse, code: number, body: unknown) => {
+  res.statusCode = code;
+  res.setHeader('Content-Type', 'application/json');
+  res.setHeader('Cache-Control', 'no-store');
+  res.end(JSON.stringify(body));
+};
+const state = () => ({ on: reader.on, provider: reader.provider, model: reader.model, error: reader.error() });
+
+// The site is public and every reading is paid for, so each warm instance answers at most 40 a minute.
+const reads: number[] = [];
+const allowRead = () => {
+  const now = Date.now();
+  while (reads.length && now - reads[0] > 60_000) reads.shift();
+  if (reads.length >= 40) return false;
+  reads.push(now);
+  return true;
+};
+
+async function bodyOf(req: Req): Promise<Record<string, unknown>> {
+  if (req.body && typeof req.body === 'object') return req.body as Record<string, unknown>;
+  if (typeof req.body === 'string') return JSON.parse(req.body);
+  let raw = '';
+  for await (const chunk of req) { raw += chunk; if (raw.length > 20_000) break; }
+  return raw ? JSON.parse(raw) : {};
+}
+
+export function health(_req: Req, res: ServerResponse) {
+  json(res, 200, { ok: true, phone: false, token: false, host: 'vercel', reader: state() });
+}
+
+/** What the app polls. There is no phone line on Vercel, so no shared records and no live calls: only the reader's state. */
+export function status(_req: Req, res: ServerResponse) {
+  json(res, 200, { records: [], calls: [], still: true, reader: state() });
+}
+
+export async function read(req: Req, res: ServerResponse) {
+  if (req.method !== 'POST') return json(res, 405, { error: 'POST only' });
+  if (!reader.on || !allowRead()) return json(res, 200, { text: null });
+  let body: Record<string, unknown>;
+  try { body = await bodyOf(req); } catch { return json(res, 400, { error: 'bad json' }); }
+  const text = String(body.text || '').slice(0, 300);
+  const view = body.view as View | undefined;
+  if (!text.trim() || !view || typeof view.name !== 'string') return json(res, 400, { error: 'text and view are needed' });
+  if (understood(view, text)) return json(res, 200, { text: null });
+  const reading = await reader.read(contextFor(view, text, String(body.last || '').slice(0, 300)));
+  json(res, 200, { text: reading ? canonical(reading, view, undefined, text) : null });
+}

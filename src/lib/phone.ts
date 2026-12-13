@@ -20,11 +20,13 @@ async function poll() {
   try {
     const r = await fetch('/api/state', { cache: 'no-store' });
     if (!r.ok) throw new Error(String(r.status));
-    const s = (await r.json()) as { records: Rec[]; calls: LiveCall[]; reader?: ReaderState };
+    const s = (await r.json()) as { records: Rec[]; calls: LiveCall[]; reader?: ReaderState; still?: boolean };
     reader = s.reader;
     store.merge(s.records);
     calls = s.calls;
     online = true;
+    // A host with no phone line (Vercel) has nothing new to say between visits: ask once a minute, not every 2 s.
+    if (s.still) wait = 60000;
   } catch {
     calls = [];
     online = false;
