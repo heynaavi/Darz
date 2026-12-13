@@ -21,6 +21,18 @@ export interface Rec {
   via?: 'app' | 'phone';
 }
 
+/** One line of the conversation: what she said, what Darz did about it, what Darz said back. The thread is the day's log. */
+export type Item = { id: string; at: number; date: string } & ItemBody;
+export type ItemBody =
+  | { k: 'said'; text: string }
+  | { k: 'darz'; text: string }
+  /** A saved visit. Drawn from the record itself, so a later correction shows on the card. */
+  | { k: 'record'; childId: string; was?: { weight: number; height: number } }
+  /** Something done that is not a record: a child who did not come, a child added, a referral, a record taken out. */
+  | { k: 'note'; tone: 'away' | 'added' | 'refer' | 'removed'; childId: string; status?: 'done' | 'tomorrow' }
+  /** Where the day stood when she asked, or when she said she was done. */
+  | { k: 'answer'; kind: 'progress' | 'summary'; done: number; left: string[]; away: string[]; zones: [number, number, number] };
+
 /** A visit she started and left before it was saved: a child chosen, a number or two taken. */
 export interface Pending { childId: string; weight?: number; height?: number; notes: string[]; date: string }
 
@@ -33,6 +45,8 @@ interface State {
   pending?: Pending;
   /** Children she added herself, by voice or by typing, from Settings. */
   added?: Child[];
+  /** The conversation so far, oldest first. */
+  thread?: Item[];
 }
 
 const KEY = 'darz.v1';
@@ -75,6 +89,22 @@ export const store = {
     setAdded(state.added!);
     emit();
   },
+  /** Adds to the conversation. Only the last 240 lines are kept on the phone. */
+  push(items: ItemBody[]) {
+    if (!items.length) return;
+    const at = Date.now();
+    const date = today();
+    state = { ...state, thread: [...(state.thread || []), ...items.map((b, i) => ({ ...b, id: `${at.toString(36)}${i}${Math.random().toString(36).slice(2, 5)}`, at: at + i, date }))].slice(-240) };
+    emit();
+  },
+  /** "Galti se likh diya, hata do": today's record for one child is taken out. */
+  removeRecord(childId: string) {
+    const d = today();
+    if (!state.records.some((r) => r.childId === childId && r.date === d)) return false;
+    state = { ...state, records: state.records.filter((r) => !(r.childId === childId && r.date === d)) };
+    emit();
+    return true;
+  },
   subscribe: (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; },
   save(rec: Rec) {
     state = {
@@ -116,7 +146,7 @@ export const store = {
   },
   /** Keeps a visit she left half done, so the home screen can offer to finish it. */
   setPending(p: Pending | undefined) { state = { ...state, pending: p }; emit(); },
-  reset() { state = { ...empty, slow: state.slow, lang: state.lang, voice: state.voice }; emit(); },
+  reset() { state = { ...empty, slow: state.slow, lang: state.lang, voice: state.voice, added: state.added }; emit(); },
 };
 
 export const useStore = () => useSyncExternalStore(store.subscribe, store.get);

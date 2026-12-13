@@ -39,7 +39,7 @@ function explain(r: ListenReport): { ok: boolean; text: string } {
   }
 }
 
-const REPLIES = ['haan', 'nahi', 'nahi, vajan aath kilo chaar sau', 'do saal wali', 'aath kilo teen sau', 'lambai chaurasi point paanch', 'lambai athasi', 'agla', 'bas'];
+const REPLIES = ['do saal wali', 'lambai chaurasi point paanch', 'nahi, vajan aath kilo chaar sau', 'Aman aur Neha aaj nahi aaye', 'kitne bacche baaki hain?', 'What did Gudiya weigh last month?', 'refer kar diya', 'bas'];
 
 /** English side panel for people evaluating the prototype on a laptop. Not part of the worker's app. */
 export function Panel({ feed, start, force }: { feed(text: string): void; start(text: string): void; force: boolean }) {
@@ -55,9 +55,9 @@ export function Panel({ feed, start, force }: { feed(text: string): void; start(
   return (
     <aside className={'panel' + (force ? ' force' : '')} lang="en">
       <h2>Darz · evaluator panel</h2>
-      <p>The app on the left is what an anganwadi worker sees: Hindi, voice first, no keyboard. This panel lets you drive the same flow without speaking Hindi or using a microphone.</p>
+      <p>The app on the left is what an anganwadi worker sees: one conversation and a microphone. She speaks in Hindi, Marathi or English and Darz answers in the same language. This panel lets you drive it without a microphone.</p>
 
-      <h3>Try a sample sentence (starts a new child)</h3>
+      <h3>Try a sample sentence</h3>
       {SAMPLES.map((s) => (
         <button key={s.title} className="s" onClick={() => start(s.text)}>
           <b>{s.title}</b>
@@ -66,10 +66,10 @@ export function Panel({ feed, start, force }: { feed(text: string): void; start(
         </button>
       ))}
 
-      <h3>Then answer Darz</h3>
+      <h3>Answer, correct or ask</h3>
       <div className="quick">{REPLIES.map((r) => <button key={r} onClick={() => feed(r)}>{r}</button>)}</div>
 
-      <h3>Or type anything (Hindi or Roman)</h3>
+      <h3>Or type anything, in any of the three languages</h3>
       <form onSubmit={(e) => { e.preventDefault(); if (text.trim()) { feed(text.trim()); setText(''); } }}>
         <input id="darz-panel-text" name="sentence" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} placeholder="Gudiya, terah kilo, lambai pachanve" aria-label="Type a sentence" />
         <button>Send</button>

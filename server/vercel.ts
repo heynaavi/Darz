@@ -6,6 +6,8 @@
 // Keys are read from Vercel's own environment variables, never from the browser bundle.
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { reader } from './claude';
+import { runAgent } from './agent';
+import { cleanSnapshot } from '../src/lib/agent';
 import { voice } from './voice';
 import { hear, MAX_CLIP } from './hear';
 import { understood, contextFor, canonical } from '../src/lib/reader';
@@ -38,7 +40,7 @@ async function bodyOf(req: Req): Promise<Record<string, unknown>> {
   if (req.body && typeof req.body === 'object') return req.body as Record<string, unknown>;
   if (typeof req.body === 'string') return JSON.parse(req.body);
   let raw = '';
-  for await (const chunk of req) { raw += chunk; if (raw.length > 40_000) break; }
+  for await (const chunk of req) { raw += chunk; if (raw.length > 120_000) break; }
   return raw ? JSON.parse(raw) : {};
 }
 
@@ -106,4 +108,16 @@ export async function listChildren(req: Req, res: ServerResponse) {
   const text = String(body.text || '').slice(0, 4000);
   if (!text.trim()) return json(res, 400, { error: 'text is needed' });
   json(res, 200, { children: await reader.children(text) });
+}
+
+/** One turn of the agent: her sentence and the register as it stands in, actions and a spoken reply out. {reply: null} when it is off. */
+export async function agentTurn(req: Req, res: ServerResponse) {
+  if (req.method !== 'POST') return json(res, 405, { error: 'POST only' });
+  if (!reader.on || !allowRead()) return json(res, 200, { reply: null });
+  let body: Record<string, unknown>;
+  try { body = await bodyOf(req); } catch { return json(res, 400, { error: 'bad json' }); }
+  const text = String(body.text || '').slice(0, 400);
+  const snap = cleanSnapshot(body.state);
+  if (!text.trim() || !snap) return json(res, 400, { error: 'text and state are needed' });
+  json(res, 200, { reply: await runAgent(text, snap, strings(body.guesses, 4)) });
 }

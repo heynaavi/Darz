@@ -18,11 +18,11 @@ const provider: Provider | null = env.DARZ_CLAUDE === 'off' ? null
   : env.ANTHROPIC_API_KEY ? 'anthropic'
   : null;
 const REGION = env.AWS_REGION || env.AWS_DEFAULT_REGION || 'us-east-1';
-const MODEL = env.DARZ_CLAUDE_MODEL || (provider === 'bedrock' ? 'anthropic.claude-opus-5-5' : 'claude-opus-5-5');
+export const MODEL = env.DARZ_CLAUDE_MODEL || (provider === 'bedrock' ? 'anthropic.claude-opus-5-5' : 'claude-opus-5-5');
 
 const RUNTIME = provider === 'bedrock' && (/^(us|eu|apac|jp|au|global)\./.test(MODEL) || /:\d+$/.test(MODEL));
 // Claude 4.5 and older do not take an effort setting; newer models think by default, so keep it low for a live call.
-const TAKES_EFFORT = !/(haiku-4-5|sonnet-4-5|opus-4-1|opus-4-5)/.test(MODEL);
+export const TAKES_EFFORT = !/(haiku-4-5|sonnet-4-5|opus-4-1|opus-4-5)/.test(MODEL);
 
 const Schema = z.object({
   // Written first, so the model spells out each number word before it commits to a value.
@@ -84,11 +84,11 @@ Return every child she listed, in her order, once each:
 - weight_kg and height_cm: only if she said them, converted exactly ("saade nau kilo" 9.5, "nau kilo do sau gram" 9.2, "chaurasi" 84). Read sound-alike number words by sound ("chaurasiya" is chaurasi = 84, "centre" is centimetre).
 Never guess a number. A child under six weighs about 2 to 30 kg and measures about 45 to 125 cm; a number outside that is a mishearing, so leave it null.`;
 
-type Client = Pick<Anthropic, 'messages'>;
+export type Client = Pick<Anthropic, 'messages'>;
 let client: Client | null | undefined;
 let lastError = '';
 
-async function getClient(): Promise<Client | null> {
+export async function getClient(): Promise<Client | null> {
   if (client !== undefined) return client;
   try {
     if (provider === 'bedrock') {

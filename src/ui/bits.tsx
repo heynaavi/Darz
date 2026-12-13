@@ -1,5 +1,8 @@
 import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import gsap from 'gsap';
+import { createAvatar } from '@dicebear/core';
+import * as notionists from '@dicebear/notionists';
+import type { Options } from '@dicebear/notionists';
 
 export const reduceMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
@@ -45,6 +48,12 @@ const P: Record<string, ReactNode> = {
   form: <><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /><path d="m9 14 2 2 4-4" /></>,
   phone: <><rect x="6" y="2" width="12" height="20" rx="3" /><path d="m9.5 12 2 2 3.5-4" /></>,
   call: <path d="M5 4h3.5l1.8 4.4-2.3 1.5a11 11 0 0 0 6.1 6.1l1.5-2.3L20 15.5V19a1.5 1.5 0 0 1-1.6 1.5A16 16 0 0 1 3.5 5.6 1.5 1.5 0 0 1 5 4z" />,
+  list: <><path d="M9 6h11M9 12h11M9 18h11" /><path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01" /></>,
+  keyboard: <><rect x="3" y="6" width="18" height="12" rx="2.5" /><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8" /></>,
+  send: <path d="M5 12h14M13 6l6 6-6 6" />,
+  up: <path d="M12 19V6M6 12l6-6 6 6" />,
+  down: <path d="M12 5v13M6 12l6 6 6-6" />,
+  gear: <><circle cx="12" cy="12" r="3" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1" /></>,
   retry: <><path d="M4 12a8 8 0 1 0 2.6-5.9" /><path d="M4 4v5h5" /></>,
 };
 
@@ -56,41 +65,35 @@ export function Icon({ name, size = 24, color = 'currentColor', weight = 1.9 }: 
   );
 }
 
-const GIRL_BG = ['#F6E6DA', '#F3E3EE', '#EDE7F6', '#F7EBD3'];
-const BOY_BG = ['#DDE8F0', '#DFEEE6', '#E6E9F5', '#E9EEDD'];
-const hash = (s: string) => Array.from(s).reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+// Faces are drawn on the phone from the child's id (DiceBear, the Notionists set by Zoish, CC0), so the same
+// child always has the same face, nothing is fetched, and the list works with no signal.
+const v = (n: number) => `variant${String(n).padStart(2, '0')}`;
+const GIRL_HAIR = [2, 8, 10, 23, 28, 36, 39, 41, 45, 46, 47, 48, 57, 58, 59].map(v);
+const BOY_HAIR = [1, 5, 6, 12, 13, 15, 16, 21, 25, 27, 30, 34, 35, 38, 49, 54, 55, 56].map(v);
+const faces = new Map<string, string>();
+function face(key: string, options: Partial<Options> & { seed: string }): string {
+  let uri = faces.get(key);
+  if (!uri) {
+    uri = createAvatar(notionists, { beardProbability: 0, glassesProbability: 0, gestureProbability: 0, bodyIconProbability: 0, ...options } as never).toDataUri();
+    faces.set(key, uri);
+  }
+  return uri;
+}
 
-/** A simple face for each child: a girl or a boy, tinted by the child so the list is easy to scan. */
-export function ChildFace({ id, sex, size = 44, plain = false }: { id: string; sex: 'F' | 'M'; size?: number; plain?: boolean }) {
-  const h = hash(id);
-  const bg = plain ? '#FFFFFF' : (sex === 'F' ? GIRL_BG : BOY_BG)[h % 4];
-  const skin = ['#E9B990', '#DDA77B', '#F0C8A0'][h % 3];
+/** A drawn face for each child: a girl's or a boy's hair, otherwise different for every child so the list is easy to scan. */
+export function ChildFace({ id, sex, size = 44 }: { id: string; sex: 'F' | 'M'; size?: number; plain?: boolean }) {
   return (
-    <svg role="img" aria-label={sex === 'F' ? 'लड़की' : 'लड़का'} viewBox="0 0 48 48" width={size} height={size} style={{ flex: 'none' }}>
-      <circle cx="24" cy="24" r="24" fill={bg} />
-      {sex === 'F' && <><circle cx="11" cy="20" r="6" fill="#2B2420" /><circle cx="37" cy="20" r="6" fill="#2B2420" /></>}
-      <circle cx="24" cy="26" r="12" fill={skin} />
-      {sex === 'F'
-        ? <path d="M12 25a12 12 0 0 1 24 0c-4-5-8-6.5-12-6.5S16 20 12 25z" fill="#2B2420" />
-        : <path d="M11.5 26c0-8 5.5-13 12.5-13s12.5 5 12.5 13c-2-4-4-6-6-7-4 2-11 2-13 1-3 1-5 3-6 6z" fill="#2B2420" />}
-      <circle cx="20" cy="27.5" r="1.4" fill="#2B2420" /><circle cx="28" cy="27.5" r="1.4" fill="#2B2420" />
-      <path d="M21 32c1.8 1.5 4.2 1.5 6 0" fill="none" stroke="#2B2420" strokeWidth="1.6" strokeLinecap="round" />
-    </svg>
+    <span className="face" role="img" aria-label={sex === 'F' ? 'लड़की' : 'लड़का'} style={{ width: size, height: size }}>
+      <img src={face(`${sex}${id}`, { seed: id, hair: (sex === 'F' ? GIRL_HAIR : BOY_HAIR) as Options['hair'] })} alt="" width={size} height={size} draggable={false} />
+    </span>
   );
 }
 
-export function WorkerFace({ size = 48 }: { size?: number }) {
+/** The worker herself. With wave, she greets: the one drawn figure on the opening screen. */
+export function WorkerFace({ size = 48, wave = false }: { size?: number; wave?: boolean }) {
   return (
-    <span style={{ width: size, height: size, borderRadius: '50%', overflow: 'hidden', display: 'block', flex: 'none' }}>
-      <svg aria-hidden="true" viewBox="0 0 48 48" width={size} height={size}>
-        <circle cx="24" cy="24" r="24" fill="#E4E2F7" />
-        <path d="M8 46c0-11 7-17 16-17s16 6 16 17z" fill="#4B45C6" />
-        <circle cx="24" cy="21" r="10" fill="#E2AE84" />
-        <path d="M13.5 22c0-7 4.5-11.5 10.5-11.5S34.5 15 34.5 22c-2.5-4-6-6-10.5-6s-8 2-10.5 6z" fill="#2B2420" />
-        <circle cx="24" cy="17.8" r="1" fill="#C0392B" />
-        <circle cx="20.5" cy="22.5" r="1.2" fill="#2B2420" /><circle cx="27.5" cy="22.5" r="1.2" fill="#2B2420" />
-        <path d="M21.5 26.5c1.5 1.3 3.5 1.3 5 0" fill="none" stroke="#2B2420" strokeWidth="1.4" strokeLinecap="round" />
-      </svg>
+    <span className={'face' + (wave ? ' wave' : '')} aria-hidden="true" style={{ width: size, height: size }}>
+      <img src={face(wave ? 'worker-wave' : 'worker', { seed: 'Sunita Devi', hair: [v(23)] as Options['hair'], ...(wave ? { gesture: ['waveLongArm'] as Options['gesture'], gestureProbability: 100 } : {}) })} alt="" width={size} height={size} draggable={false} />
     </span>
   );
 }

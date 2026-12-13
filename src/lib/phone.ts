@@ -6,6 +6,7 @@ import { store, type Rec } from './store';
 import type { View } from '../types';
 import { setCloudVoice, setCloudEars } from './speech';
 import { ROSTER } from '../data/roster';
+import type { AgentReply, Snapshot } from './agent';
 
 export interface LiveCall { id: string; channel: 'phone' | 'test'; heard: string; said: string; childId?: string; at: number; read?: string }
 
@@ -76,4 +77,18 @@ export async function secondRead(text: string, view: View, last = '', guesses: s
     const j = (await r.json()) as { text: string | null };
     return j.text || text;
   } catch { return text; }
+}
+
+/** One turn of the agent, for a sentence the rules could not place. Null when there is no server, no key, or no answer in time. */
+export async function askAgent(text: string, state: Snapshot, guesses: string[] = []): Promise<AgentReply | null> {
+  if (!online || !reader?.on) return null;
+  try {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 19000);
+    const r = await fetch('/api/agent', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, state, guesses }), signal: ctl.signal });
+    clearTimeout(t);
+    if (!r.ok) return null;
+    const j = (await r.json()) as { reply: AgentReply | null };
+    return j.reply && Array.isArray(j.reply.actions) ? j.reply : null;
+  } catch { return null; }
 }

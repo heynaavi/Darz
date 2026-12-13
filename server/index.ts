@@ -12,6 +12,8 @@ import { Call, type CallStore } from '../src/lib/call';
 import { ROSTER, cleanChild, type Child } from '../src/data/roster';
 import type { Rec } from '../src/lib/store';
 import { reader } from './claude';
+import { runAgent } from './agent';
+import { cleanSnapshot } from '../src/lib/agent';
 import { voice as tts } from './voice';
 import { hear, MAX_CLIP } from './hear';
 import { understood, contextFor, canonical } from '../src/lib/reader';
@@ -255,6 +257,17 @@ const server = createServer(async (req, res) => {
       const list = (x: unknown, n: number) => (Array.isArray(x) ? x.filter((s): s is string => typeof s === 'string').map((s) => s.slice(0, 200)).slice(0, n) : []);
       const reading = await reader.read(contextFor(view, text, String(body.last || '').slice(0, 300), roster, list(body.guesses, 4), list(body.notes, 6)));
       return send(res, 200, JSON.stringify({ text: reading ? canonical(reading, view, roster, text) : null }));
+    }
+    // One turn of the agent, for a sentence the rules could not place.
+    if (path === '/api/agent' && req.method === 'POST') {
+      if (!reader.on || !allowRead()) return send(res, 200, JSON.stringify({ reply: null }));
+      let body: { text?: string; state?: unknown; guesses?: unknown };
+      try { body = JSON.parse(await readBody(req)); } catch { return send(res, 400, JSON.stringify({ error: 'bad json' })); }
+      const text = String(body.text || '').slice(0, 400);
+      const snap = cleanSnapshot(body.state);
+      if (!text.trim() || !snap) return send(res, 400, JSON.stringify({ error: 'text and state are needed' }));
+      const also = Array.isArray(body.guesses) ? body.guesses.filter((x): x is string => typeof x === 'string').map((x) => x.slice(0, 200)).slice(0, 4) : [];
+      return send(res, 200, JSON.stringify({ reply: await runAgent(text, snap, also) }));
     }
     // The children in a list she said or typed at once. {children: null} when the reader is off: the app then splits names itself.
     if (path === '/api/children' && req.method === 'POST') {

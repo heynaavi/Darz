@@ -25,6 +25,47 @@ export function wantsLang(text: string): Lang | undefined {
   return undefined;
 }
 
+// Which language a sentence is in, from the small words that carry no information of their own. Names, numbers
+// and the nouns everyone borrows (kilo, weight, height, record, refer) say nothing: "Ravi, 12.8 kilo, 94" is all
+// three languages at once. Strong words count double. Roman Hindi counts as Hindi.
+const SAID: Record<Lang, { strong: string[]; weak: string[] }> = {
+  hi: {
+    strong: ['है', 'हैं', 'था', 'थी', 'थे', 'नहीं', 'कितने', 'कितना', 'कितनी', 'लंबाई', 'लम्बाई', 'और', 'में', 'क्या', 'आया', 'आई', 'आए', 'गया', 'गई', 'दिया', 'करो', 'बताओ', 'वाली', 'वाला', 'अभी', 'कौन',
+      'hai', 'hain', 'tha', 'thi', 'kitne', 'kitna', 'kitni', 'lambai', 'aur', 'mein', 'kya', 'aaya', 'aayi', 'aaye', 'gaya', 'gayi', 'diya', 'karo', 'batao', 'wali', 'wala', 'abhi', 'kaun', 'vajan', 'wazan', 'bacche', 'bachche', 'baccha', 'ladka', 'ladki'],
+    weak: ['का', 'की', 'के', 'को', 'से', 'कल', 'हो', 'कर', 'वज़न', 'बच्चे', 'बच्चा', 'लड़का', 'लड़की', 'ka', 'ki', 'ke', 'ko', 'se', 'kal', 'ho', 'kar', 'baaki', 'baki', 'aaj', 'nahi', 'nahin'],
+  },
+  mr: {
+    strong: ['आहे', 'आहेत', 'किती', 'उंची', 'झालं', 'झाली', 'झाले', 'झाला', 'आणि', 'मध्ये', 'काय', 'आला', 'आली', 'आले', 'उद्या', 'करा', 'सांगा', 'बाळ', 'बाळं', 'केलं', 'होतं', 'होती', 'मुलगा', 'मुलगी', 'कोण', 'आता', 'नको', 'काढा', 'राहिली', 'राहिले',
+      'ahe', 'aahe', 'ahet', 'aahet', 'kiti', 'unchi', 'zala', 'zali', 'jhala', 'jhali', 'ani', 'madhe', 'kay', 'aala', 'aali', 'udya', 'kara', 'sanga', 'bal', 'kela', 'hota', 'hoti', 'mulga', 'mulgi', 'kon', 'ata', 'nako'],
+    weak: ['चा', 'ची', 'चे', 'ला', 'नाही', 'वजन', 'cha', 'chi', 'che', 'la'],
+  },
+  en: {
+    strong: ['the', 'is', 'are', 'was', 'were', 'did', "didn't", 'didnt', 'does', "doesn't", 'not', 'how', 'many', 'what', 'who', 'which', 'left', 'remaining', 'today', 'tomorrow', 'come', 'came', 'weighs', 'weighed', 'add', 'remove', 'delete', 'new', 'child', 'children', 'girl', 'boy', 'her', 'his', 'she', 'please', 'and', 'for', 'of', 'has', 'have', 'done', 'finished', 'wrong', 'change', 'last', 'month', 'next', 'show', 'tell', 'me', 'it', 'that', 'this', 'with',
+      'द', 'इज़', 'इज', 'हाउ', 'मेनी', 'लेफ्ट', 'लेफ़्ट', 'टुडे', 'नॉट', 'डिड', 'डिडंट', 'चिल्ड्रन', 'चाइल्ड', 'वॉज़', 'वाज़', 'व्हाट', 'वॉट', 'एंड', 'प्लीज़', 'प्लीज'],
+    weak: ['weight', 'height', 'kilos', 'kilograms', 'grams', 'centimetres', 'centimeters', 'point', 'yes', 'no', 'absent', 'to', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety', 'hundred'],
+  },
+};
+const SAID_SCORE = new Map<string, [Lang, number]>();
+for (const l of ['hi', 'mr', 'en'] as const) {
+  for (const w of SAID[l].strong) SAID_SCORE.set(w, [l, 2]);
+  for (const w of SAID[l].weak) SAID_SCORE.set(w, [l, 1]);
+}
+
+/**
+ * The language she just spoke in, when the sentence makes it plain; undefined when it does not (a name and
+ * two numbers), so the language stays what it was. One borrowed word never switches it: the winner has to
+ * lead the others clearly.
+ */
+export function heardLang(text: string): Lang | undefined {
+  const score: Record<Lang, number> = { hi: 0, mr: 0, en: 0 };
+  for (const w of text.normalize('NFC').toLowerCase().match(/[\p{L}\p{M}']+/gu) || []) {
+    const hit = SAID_SCORE.get(w);
+    if (hit) score[hit[0]] += hit[1];
+  }
+  const [top, second] = (Object.entries(score) as [Lang, number][]).sort((a, b) => b[1] - a[1]);
+  return top[1] >= 2 && top[1] >= second[1] + 2 ? top[0] : undefined;
+}
+
 const EN_ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 
 /** 0-999 as she would say it. */

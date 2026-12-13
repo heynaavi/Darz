@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<title>Darz · conversation redesign · style frames</title>
+<link rel="stylesheet" href="../node_modules/@fontsource-variable/anek-devanagari/index.css">
+<style>
+  :root {
+    --paper: #F4F1EA; --card: #FFFFFF; --ink: #16181D; --ink2: #5A5E66; --ink3: #9A9CA1; --line: #E6E1D6; --said: #E9E5DB;
+    /* The only colours in the app: a child's growth zone. */
+    --green: #1E8A5A; --green-t: #E2F3E9; --green-d: #125C3B;
+    --amber: #C4860A; --amber-t: #FBEFD0; --amber-d: #7A5200;
+    --red: #C63E2C; --red-t: #FBE3DE; --red-d: #8A2416;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: #DEDAD0; color: var(--ink); font-family: 'Anek Devanagari Variable', system-ui, sans-serif; padding: 44px 48px 56px; width: 1320px; }
+  header.page { display: flex; align-items: flex-end; justify-content: space-between; gap: 40px; margin-bottom: 34px; }
+  header.page h1 { font-size: 34px; font-weight: 800; line-height: 1.15; letter-spacing: -0.01em; }
+  header.page p { font-size: 16px; color: var(--ink2); margin-top: 6px; }
+  .rules { display: flex; gap: 10px; }
+  .rules span { font-size: 14px; font-weight: 600; background: #fff; border-radius: 999px; padding: 8px 14px; white-space: nowrap; }
+  .grid { display: grid; grid-template-columns: repeat(3, 360px); justify-content: space-between; row-gap: 44px; }
+  figure { display: flex; flex-direction: column; gap: 14px; }
+  figcaption { display: flex; gap: 12px; align-items: baseline; }
+  figcaption b { font-size: 13px; font-weight: 700; color: var(--ink3); letter-spacing: 0.08em; }
+  figcaption div { font-size: 15px; line-height: 1.4; color: var(--ink2); }
+  figcaption strong { display: block; color: var(--ink); font-size: 17px; font-weight: 700; }
+
+  .phone { width: 360px; height: 760px; border-radius: 38px; background: var(--paper); overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 0 0 9px #16181D, 0 30px 60px rgba(22, 24, 29, 0.22); }
+  .top { padding: 20px 20px 0; display: flex; align-items: center; justify-content: space-between; }
+  .top .date { font-size: 14px; font-weight: 600; color: var(--ink2); }
+  .top .me { width: 34px; height: 34px; border-radius: 50%; background: var(--ink); color: #fff; display: grid; place-items: center; font-size: 15px; font-weight: 700; }
+  .day { padding: 10px 20px 12px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); }
+  .day .n { font-size: 22px; font-weight: 800; line-height: 1; white-space: nowrap; }
+  .day .n small { font-size: 14px; font-weight: 600; color: var(--ink3); }
+  .pills { flex: 1; display: grid; grid-template-columns: repeat(15, 1fr); gap: 3px; }
+  .pills i { height: 8px; border-radius: 4px; background: #DCD7CB; }
+  .pills i.g { background: var(--green); } .pills i.a { background: var(--amber); } .pills i.r { background: var(--red); }
+  .pills i.x { background: repeating-linear-gradient(135deg, #DCD7CB 0 3px, #F4F1EA 3px 6px); }
+
+  .thread { flex: 1; min-height: 0; padding: 14px 16px 6px; display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; }
+  .said { align-self: flex-end; max-width: 84%; background: var(--said); border-radius: 18px 18px 5px 18px; padding: 9px 14px 8px; font-size: 16px; font-weight: 500; line-height: 1.4; }
+  .voice { display: flex; gap: 8px; align-items: flex-start; font-size: 15px; line-height: 1.4; color: var(--ink2); font-weight: 500; padding: 0 4px; }
+  .voice svg { flex: none; margin-top: 2px; }
+  .row { display: flex; align-items: center; gap: 10px; background: #FBFAF6; border: 1px solid var(--line); border-radius: 14px; padding: 9px 12px; font-size: 15px; font-weight: 600; }
+  .row .dot, .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .row span.m { color: var(--ink2); font-weight: 500; margin-left: auto; white-space: nowrap; }
+  .fade { opacity: 0.5; }
+
+  .rec { background: var(--card); border-radius: 20px; border: 1px solid var(--line); overflow: hidden; box-shadow: 0 6px 18px rgba(22, 24, 29, 0.06); }
+  .rec .head { display: flex; align-items: center; gap: 11px; padding: 14px 16px 0; }
+  .face { width: 40px; height: 40px; border-radius: 50%; background: #EDE9DF; display: grid; place-items: center; font-size: 18px; font-weight: 700; color: var(--ink2); flex: none; }
+  .rec .name { font-size: 20px; font-weight: 800; line-height: 1.15; }
+  .rec .who { font-size: 13.5px; color: var(--ink2); font-weight: 500; }
+  .saved { margin-left: auto; display: flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 700; color: var(--ink2); white-space: nowrap; }
+  .nums { display: grid; grid-template-columns: 1fr 1fr; padding: 12px 16px 14px; }
+  .nums > div + div { border-left: 1px solid var(--line); padding-left: 16px; }
+  .nums .l { font-size: 13px; font-weight: 700; color: var(--ink3); }
+  .nums .v { font-size: 38px; font-weight: 800; line-height: 1.05; letter-spacing: -0.02em; }
+  .nums .v small { font-size: 15px; font-weight: 600; color: var(--ink2); letter-spacing: 0; margin-left: 4px; }
+  .nums .d { font-size: 13.5px; font-weight: 600; color: var(--ink2); margin-top: 2px; }
+  .zone { display: flex; align-items: center; gap: 9px; padding: 10px 16px; font-size: 15px; font-weight: 700; }
+  .zone span { margin-left: auto; font-weight: 500; font-size: 13.5px; }
+  .zone.g { background: var(--green-t); color: var(--green-d); } .zone.g .dot { background: var(--green); }
+  .zone.r { background: var(--red-t); color: var(--red-d); } .zone.r .dot { background: var(--red); }
+  .todo { padding: 12px 16px 14px; display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); }
+  .todo .l { font-size: 13px; font-weight: 700; color: var(--ink3); }
+  .todo .t { font-size: 18px; font-weight: 700; line-height: 1.3; }
+  .btns { display: grid; grid-template-columns: 1.5fr 1fr; gap: 8px; }
+  .b { height: 46px; border-radius: 14px; display: grid; place-items: center; font-size: 16px; font-weight: 700; }
+  .b.ink { background: var(--ink); color: #fff; } .b.line { background: #fff; box-shadow: inset 0 0 0 1.5px var(--line); }
+  .hint { font-size: 13.5px; color: var(--ink3); font-weight: 500; padding: 0 4px; line-height: 1.4; }
+
+  .ask { background: var(--card); border-radius: 20px; box-shadow: inset 0 0 0 2px var(--ink); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .ask .l { font-size: 13px; font-weight: 700; color: var(--ink3); display: flex; justify-content: space-between; }
+  .ask .q { font-size: 40px; font-weight: 800; line-height: 1.05; letter-spacing: -0.02em; }
+  .ask .s { font-size: 15px; color: var(--ink2); font-weight: 500; }
+  .ask .ok { display: flex; align-items: center; gap: 7px; font-size: 14.5px; font-weight: 600; color: var(--ink2); padding-top: 8px; border-top: 1px solid var(--line); }
+
+  .ans { background: var(--card); border-radius: 20px; border: 1px solid var(--line); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .ans .big { font-size: 26px; font-weight: 800; line-height: 1.15; }
+  .ans .big small { color: var(--ink3); font-weight: 700; font-size: 26px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font-size: 14.5px; font-weight: 600; background: var(--paper); border-radius: 999px; padding: 5px 11px; }
+  .chip.off { color: var(--ink3); text-decoration: line-through; }
+  .tally { display: flex; gap: 14px; font-size: 13.5px; font-weight: 600; color: var(--ink2); }
+  .tally span { display: flex; align-items: center; gap: 6px; }
+  .note { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; }
+  .note .tt { font-size: 15.5px; font-weight: 700; line-height: 1.2; } .note .ss { font-size: 13.5px; color: var(--ink2); font-weight: 500; }
+  .note .tag { margin-left: auto; font-size: 12.5px; font-weight: 700; color: var(--ink2); background: var(--paper); border-radius: 999px; padding: 4px 9px; white-space: nowrap; }
+
+  .live { display: flex; flex-direction: column; gap: 14px; padding: 4px 4px 8px; }
+  .live .l { font-size: 13px; font-weight: 700; color: var(--ink3); }
+  .live .w { font-size: 28px; font-weight: 700; line-height: 1.3; letter-spacing: -0.01em; }
+  .live .w em { font-style: normal; color: var(--ink3); }
+  .got { display: flex; flex-wrap: wrap; gap: 7px; }
+  .got span { display: flex; align-items: center; gap: 6px; font-size: 15.5px; font-weight: 700; background: var(--ink); color: #fff; border-radius: 999px; padding: 6px 13px 6px 10px; }
+  .got span.wait { background: none; color: var(--ink3); box-shadow: inset 0 0 0 1.5px #CFCABD; padding: 6px 13px; }
+
+  .hello { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 22px; padding: 0 22px; }
+  .hello h2 { font-size: 34px; font-weight: 800; line-height: 1.2; letter-spacing: -0.01em; }
+  .hello h2 span { color: var(--ink3); }
+  .eg { display: flex; flex-direction: column; gap: 8px; }
+  .eg .l { font-size: 13px; font-weight: 700; color: var(--ink3); margin-bottom: 2px; }
+  .eg div.e { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; font-size: 16.5px; font-weight: 600; line-height: 1.3; }
+  .eg div.e small { font-size: 12.5px; font-weight: 700; color: var(--ink2); background: var(--paper); border-radius: 999px; padding: 4px 9px; white-space: nowrap; }
+
+  .dock { padding: 8px 22px 22px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .dock .state { font-size: 15px; font-weight: 600; color: var(--ink2); text-align: center; line-height: 1.35; min-height: 20px; }
+  .dock .ctl { width: 100%; display: flex; align-items: center; justify-content: space-between; }
+  .side { width: 50px; height: 50px; border-radius: 50%; background: #fff; box-shadow: inset 0 0 0 1.5px var(--line); display: grid; place-items: center; }
+  .mic { width: 78px; height: 78px; border-radius: 50%; background: var(--ink); display: grid; place-items: center; box-shadow: 0 10px 24px rgba(22, 24, 29, 0.28); }
+  .mic.on { box-shadow: 0 0 0 7px rgba(22, 24, 29, 0.10), 0 0 0 15px rgba(22, 24, 29, 0.05); }
+  .wave { height: 78px; flex: 1; margin: 0 14px; border-radius: 39px; background: var(--ink); display: flex; align-items: center; justify-content: center; gap: 5px; box-shadow: 0 0 0 7px rgba(22, 24, 29, 0.08); }
+  .sep { display: inline-block; width: 3px; height: 3px; border-radius: 50%; background: currentColor; vertical-align: middle; margin: 0 7px; opacity: 0.75; }
+  .wave i { width: 5px; border-radius: 3px; background: #fff; }
+</style>
+</head>
+<body>
+<header class="page">
+  <div>
+    <h1>दर्ज<i class="sep"></i>one conversation</h1>
+    <p>Style frames for the redesign. The whole app is one thread and one mic: she speaks, Darz acts, the thread is the day's log.</p>
+  </div>
+  <div class="rules"><span>One screen</span><span>One sentence = one record</span><span>Colour only means the child's health</span></div>
+</header>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+    <symbol id="spk" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4zM16.5 8.5a5 5 0 0 1 0 7"/></symbol>
+    <symbol id="list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor"/></symbol>
+    <symbol id="kb" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/></symbol>
+    <symbol id="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  </defs>
+</svg>
+
+<div class="grid">
+
+  <!-- 1<i class="sep"></i>Start of the day -->
+  <figure>
+    <div class="phone">
+      <div class="top"><span class="date">रविवार, 13 दिसंबर</span><span class="me">सु</span></div>
+      <div class="day"><span class="n">0 <small>/ 15 बच्चे</small></span><span class="pills"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
+      <div class="hello">
+        <h2>नमस्ते दीदी।<br><span>बोलिए, दर्ज हो जाएगा।</span></h2>
+        <div class="eg">
+          <span class="l">ऐसे बोलिए</span>
+          <div class="e">“पिंकी, नौ किलो दो सौ, लंबाई चौरासी”<small>दर्ज</small></div>
+          <div class="e">“अमन आज नहीं आया”<small>नोट</small></div>
+          <div class="e">“कितने बच्चे बाकी हैं?”<small>जवाब</small></div>
+        </div>
+      </div>
+      <div class="dock">
+        <span class="state">छूकर बोलिए</span>
+        <div class="ctl"><span class="side"><svg width="22" height="22"><use href="#list"/></svg></span><span class="mic"><svg width="32" height="32" color="#fff"><use href="#mic"/></svg></span><span class="side"><svg width="22" height="22"><use href="#kb"/></svg></span></div>
+      </div>
+    </div>
+    <figcaption><b>01</b><div><strong>Start of the day</strong>One screen. A mic and three things she can say. Nothing to learn first.</div></figcaption>
+  </figure>
+
+  <!-- 2<i class="sep"></i>Listening -->
+  <figure>
+    <div class="phone">
+      <div class="top"><span class="date">रविवार, 13 दिसंबर</span><span class="me">सु</span></div>
+      <div class="day"><span class="n">3 <small>/ 15 बच्चे</small></span><span class="pills"><i class="g"></i><i class="g"></i><i class="a"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
+      <div class="thread">
+        <div class="row fade"><i class="dot" style="background:var(--green)"></i>पिंकी कुमारी<span class="m">8.4 किलो<i class="sep"></i>74 सेमी</span></div>
+        <div class="row fade"><i class="dot" style="background:var(--amber)"></i>सोनू<span class="m">9.5 किलो<i class="sep"></i>80 सेमी</span></div>
+        <div style="flex:1"></div>
+        <div class="live">
+          <span class="l">सुन रही हूँ</span>
+          <div class="w">“रवि कुमार, बारह किलो आठ सौ, लंबाई तिरा<em>…</em>”</div>
+          <div class="got">
+            <span><svg width="15" height="15"><use href="#ok"/></svg>रवि कुमार</span>
+            <span><svg width="15" height="15"><use href="#ok"/></svg>12.8 किलो</span>
+            <span class="wait">लंबाई …</span>
+          </div>
+        </div>
+      </div>
+      <div class="dock">
+        <span class="state">रुकेंगी तो अपने आप समझ लूँगी</span>
+        <div class="ctl"><span class="side"><svg width="22" height="22"><use href="#list"/></svg></span>
+          <span class="wave"><i style="height:14px"></i><i style="height:26px"></i><i style="height:40px"></i><i style="height:22px"></i><i style="height:46px"></i><i style="height:30px"></i><i style="height:18px"></i><i style="height:36px"></i><i style="height:24px"></i><i style="height:12px"></i></span>
+          <span class="side"><svg width="22" height="22"><use href="#kb"/></svg></span></div>
+      </div>
+    </div>
+    <figcaption><b>02</b><div><strong>Listening</strong>Her words appear as she speaks. The name and each number lock in as she says them.</div></figcaption>
+  </figure>
+
+  <!-- 3<i class="sep"></i>Saved -->
+  <figure>
+    <div class="phone">
+      <div class="top"><span class="date">रविवार, 13 दिसंबर</span><span class="me">सु</span></div>
+      <div class="day"><span class="n">4 <small>/ 15 बच्चे</small></span><span class="pills"><i class="g"></i><i class="g"></i><i class="a"></i><i class="g"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
+      <div class="thread">
+        <div class="row"><i class="dot" style="background:var(--amber)"></i>सोनू<span class="m">9.5 किलो<i class="sep"></i>80 सेमी</span></div>
+        <div class="said">“रवि कुमार, बारह किलो आठ सौ, लंबाई तिरानवे”</div>
+        <div class="rec">
+          <div class="head"><span class="face">र</span><div><div class="name">रवि कुमार</div><div class="who">3 साल<i class="sep"></i>लड़का</div></div><span class="saved"><svg width="15" height="15"><use href="#ok"/></svg>दर्ज</span></div>
+          <div class="nums">
+            <div><div class="l">वज़न</div><div class="v">12.8<small>किलो</small></div><div class="d">▲ 200 ग्राम</div></div>
+            <div><div class="l">लंबाई</div><div class="v">93<small>सेमी</small></div><div class="d">▲ 1 सेमी</div></div>
+          </div>
+          <div class="zone g"><i class="dot"></i>ठीक<span>लंबाई के हिसाब से वज़न सही</span></div>
+        </div>
+        <div class="voice"><svg width="17" height="17"><use href="#spk"/></svg>रवि, बारह किलो आठ सौ, तिरानवे सेंटीमीटर। दर्ज कर लिया।</div>
+        <div class="hint">गलत हो तो बस बोलिए: “नहीं, वज़न बारह किलो”</div>
+      </div>
+      <div class="dock">
+        <span class="state">अगला बच्चा बोलिए</span>
+        <div class="ctl"><span class="side"><svg width="22" height="22"><use href="#list"/></svg></span><span class="mic on"><svg width="32" height="32" color="#fff"><use href="#mic"/></svg></span><span class="side"><svg width="22" height="22"><use href="#kb"/></svg></span></div>
+      </div>
+    </div>
+    <figcaption><b>03</b><div><strong>Saved</strong>One sentence, one record. Saved at once, read back aloud, corrected by voice. The mic stays open for the next child.</div></figcaption>
+  </figure>
+
+  <!-- 4<i class="sep"></i>Doubt -->
+  <figure>
+    <div class="phone">
+      <div class="top"><span class="date">रविवार, 13 दिसंबर</span><span class="me">सु</span></div>
+      <div class="day"><span class="n">4 <small>/ 15 बच्चे</small></span><span class="pills"><i class="g"></i><i class="g"></i><i class="a"></i><i class="g"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
+      <div class="thread">
+        <div class="row"><i class="dot" style="background:var(--green)"></i>रवि कुमार<span class="m">12.8 किलो<i class="sep"></i>93 सेमी</span></div>
+        <div class="said">“गुड़िया, इक्कीस किलो, लंबाई पंचानवे”</div>
+        <div class="ask">
+          <div class="l"><span>गुड़िया<i class="sep"></i>पक्का कर लूँ?</span><span>अभी दर्ज नहीं</span></div>
+          <div class="q">21 किलो?</div>
+          <div class="s">पिछली बार 12.2 किलो था। एक महीने में इतना नहीं बढ़ता।</div>
+          <div class="btns"><span class="b ink">हाँ, 21 लिखो</span><span class="b line">नहीं</span></div>
+          <div class="ok"><svg width="15" height="15"><use href="#ok"/></svg>लंबाई 95 सेमी ठीक सुनी</div>
+        </div>
+        <div class="voice"><svg width="17" height="17"><use href="#spk"/></svg>गुड़िया का वज़न इक्कीस किलो? पिछली बार बारह किलो दो सौ था।</div>
+      </div>
+      <div class="dock">
+        <span class="state">“हाँ” कहिए, या सही वज़न बोलिए</span>
+        <div class="ctl"><span class="side"><svg width="22" height="22"><use href="#list"/></svg></span><span class="mic on"><svg width="32" height="32" color="#fff"><use href="#mic"/></svg></span><span class="side"><svg width="22" height="22"><use href="#kb"/></svg></span></div>
+      </div>
+    </div>
+    <figcaption><b>04</b><div><strong>Only when in doubt</strong>Darz asks a question only when a number looks wrong, in the same thread. Nothing is saved until she answers.</div></figcaption>
+  </figure>
+
+  <!-- 5<i class="sep"></i>Red zone -->
+  <figure>
+    <div class="phone">
+      <div class="top"><span class="date">रविवार, 13 दिसंबर</span><span class="me">सु</span></div>
+      <div class="day"><span class="n">9 <small>/ 15 बच्चे</small></span><span class="pills"><i class="g"></i><i class="g"></i><i class="a"></i><i class="g"></i><i class="g"></i><i class="a"></i><i class="g"></i><i class="g"></i><i class="r"></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
+      <div class="thread">
+        <div class="said">“खुशी, नौ किलो चार सौ, लंबाई नवासी”</div>
+        <div class="rec">
+          <div class="head"><span class="face">ख</span><div><div class="name">खुशी</div><div class="who">2 साल 9 महीने<i class="sep"></i>लड़की</div></div><span class="saved"><svg width="15" height="15"><use href="#ok"/></svg>दर्ज</span></div>
+          <div class="nums">
+            <div><div class="l">वज़न</div><div class="v">9.4<small>किलो</small></div><div class="d">▼ 1.1 किलो</div></div>
+            <div><div class="l">लंबाई</div><div class="v">89<small>सेमी</small></div><div class="d">▲ 1 सेमी</div></div>
+          </div>
+          <div class="zone r"><i class="dot"></i>गंभीर<span>इस लंबाई पर 9.7 किलो से कम</span></div>
+          <div class="todo">
+            <span class="l">आज ही कीजिए</span>
+            <span class="t">खुशी को NRC रेफ़र कीजिए और माँ को बताइए।</span>
+            <div class="btns"><span class="b ink">रेफ़र कर दिया</span><span class="b line">बाद में</span></div>
+          </div>
+        </div>
+        <div class="voice"><svg width="17" height="17"><use href="#spk"/></svg>खुशी का वज़न बहुत कम है। आज ही रेफ़र कीजिए।</div>
+      </div>
+      <div class="dock">
+        <span class="state">“रेफ़र कर दिया” कहिए, या अगला बच्चा</span>
+        <div class="ctl"><span class="side"><svg width="22" height="22"><use href="#list"/></svg></span><span class="mic on"><svg width="32" height="32" color="#fff"><use href="#mic"/></svg></span><span class="side"><svg width="22" height="22"><use href="#kb"/></svg></span></div>
+      </div>
+    </div>
+    <figcaption><b>05</b><div><strong>Colour means health</strong>Green, amber and red appear only for a growth zone. Red arrives with the one thing to do today.</div></figcaption>
+  </figure>
+
+  <!-- 6<i class="sep"></i>Ask and tell -->
+  <figure>
+    <div class="phone">
+      <div class="top"><span class="date">रविवार, 13 दिसंबर</span><span class="me">सु</span></div>
+      <div class="day"><span class="n">9 <small>/ 15 बच्चे</small></span><span class="pills"><i class="g"></i><i class="g"></i><i class="a"></i><i class="g"></i><i class="g"></i><i class="a"></i><i class="g"></i><i class="g"></i><i class="r"></i><i class="x"></i><i></i><i></i><i></i><i></i><i></i></span></div>
+      <div class="thread" style="gap:8px">
+        <div class="said">“अमन आज नहीं आया”</div>
+        <div class="note"><span class="face" style="width:34px;height:34px;font-size:15px">अ</span><div><div class="tt">अमन यादव</div><div class="ss">आज नहीं आया<i class="sep"></i>रिकॉर्ड नहीं बनाया</div></div><span class="tag">नोट</span></div>
+        <div class="said">“कितने बच्चे बाकी हैं?”</div>
+        <div class="ans">
+          <div class="big">9 हो गए <small><i class="sep"></i>5 बाकी</small></div>
+          <div class="chips"><span class="chip">आरती</span><span class="chip">अंकित</span><span class="chip">नेहा</span><span class="chip">सीमा कुमारी</span><span class="chip">राहुल पासवान</span><span class="chip off">अमन</span></div>
+          <div class="tally"><span><i class="dot" style="background:var(--green)"></i>6 ठीक</span><span><i class="dot" style="background:var(--amber)"></i>2 वज़न कम</span><span><i class="dot" style="background:var(--red)"></i>1 गंभीर</span></div>
+        </div>
+        <div class="said">“मोहन यादव नया बच्चा, दो साल का लड़का”</div>
+        <div class="note"><span class="face" style="width:34px;height:34px;font-size:15px">म</span><div><div class="tt">मोहन यादव</div><div class="ss">2 साल<i class="sep"></i>लड़का</div></div><span class="tag">नया बच्चा जोड़ा</span></div>
+        <div class="voice"><svg width="17" height="17"><use href="#spk"/></svg>मोहन को जोड़ लिया। उसका वज़न और लंबाई बोलिए।</div>
+      </div>
+      <div class="dock">
+        <span class="state">सुन रही हूँ…</span>
+        <div class="ctl"><span class="side"><svg width="22" height="22"><use href="#list"/></svg></span><span class="mic on"><svg width="32" height="32" color="#fff"><use href="#mic"/></svg></span><span class="side"><svg width="22" height="22"><use href="#kb"/></svg></span></div>
+      </div>
+    </div>
+    <figcaption><b>06</b><div><strong>Ask and tell</strong>Absences, questions and new children are sentences too. Each gets its own small card in the log.</div></figcaption>
+  </figure>
+
+</div>
+</body>
+</html>

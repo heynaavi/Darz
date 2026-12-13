@@ -65,7 +65,7 @@ function fromListed(c: Listed): Row | null {
 // Words that come before or after a child's name in a visit but are not part of it.
 const NOT_NAME = new Set([
   'ka', 'ki', 'ke', 'kaa', 'hai', 'he', 'aur', 'or', 'and', 'is', 'the', 'of', 'ji', 'naam', 'name', 'aaj', 'ye', 'yeh', 'ek', 'new', 'naya', 'nayi',
-  'bachcha', 'bachchi', 'bacha', 'child', 'baby', 'ladka', 'ladki', 'beta', 'beti', 'boy', 'girl', 'mera', 'meri', 'wala', 'wali', 'please', 'hello',
+  'bachcha', 'bachchi', 'bacha', 'baccha', 'bacchi', 'bachi', 'child', 'baby', 'ladka', 'ladki', 'beta', 'beti', 'boy', 'girl', 'mera', 'meri', 'wala', 'wali', 'please', 'hello',
   'उसका', 'का', 'की', 'के', 'है', 'हैं', 'और', 'जी', 'नाम', 'आज', 'यह', 'ये', 'एक', 'नया', 'नई', 'बच्चा', 'बच्ची', 'लड़का', 'लड़की', 'बेटा', 'बेटी', 'मेरा', 'मेरी',
   'वाला', 'वाली', 'चा', 'ची', 'चे', 'आहे', 'आणि', 'नवीन', 'बाळ', 'मुलगा', 'मुलगी',
 ]);
@@ -82,6 +82,12 @@ export function newName(text: string): string | undefined {
     if (words.length === 3) break;
   }
   return words.length ? words.join(' ') : undefined;
+}
+
+/** True when the sentence opens with a word that could be somebody's name: not a field, not a "no", not a number. */
+export function opensWithName(text: string): boolean {
+  for (const t of tokenize(text)) return t.k === 'w' && Array.from(t.raw).length >= 2 && !NOT_NAME.has(t.raw.toLowerCase());
+  return false;
 }
 
 /** "Ladki", "beta", "girl", "मुलगा": the sex she said, if she said one. */

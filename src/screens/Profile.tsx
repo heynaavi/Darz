@@ -37,13 +37,13 @@ export function Profile({ onBack, onChildren }: { onBack(): void; onChildren(): 
   const app = useInstall();
 
   return (
-    <div className="screen" ref={ref} style={{ background: 'linear-gradient(180deg, #ECEBFA 0%, #F7F5F0 34%)' }}>
+    <div className="screen" ref={ref}>
       <div className="pad" data-in style={{ paddingTop: 24 }}>
         <button className="round press" onClick={() => { cancelVoice(); onBack(); }} aria-label={t('वापस')}><Icon name="back" size={22} weight={2.4} /></button>
       </div>
       <div className="scroll" style={{ paddingBottom: 20 }}>
         <div className="pad" data-in style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
-          <span style={{ borderRadius: '50%', boxShadow: '0 0 0 4px #fff, 0 10px 24px rgba(42,42,122,.18)', display: 'block', marginTop: 14 }}><WorkerFace size={88} /></span>
+          <span style={{ borderRadius: '50%', boxShadow: '0 0 0 4px #fff, 0 10px 24px rgba(22,24,29,.14)', display: 'block', marginTop: 14 }}><WorkerFace size={88} /></span>
           <h1 style={{ marginTop: 14, fontSize: 28, fontWeight: 800, lineHeight: 1.25 }}>{WORKER.nameHi}</h1>
           <span className="muted" style={{ fontSize: 15.5, textAlign: 'center' }}>
             {t('आंगनवाड़ी कार्यकर्ता')} · <span style={{ whiteSpace: 'nowrap' }}>{t('केंद्र')} {s.lang === 'en' ? WORKER.centreEn : WORKER.centreHi}</span>
@@ -84,7 +84,7 @@ export function Profile({ onBack, onChildren }: { onBack(): void; onChildren(): 
           <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
             <span>
               <span style={{ display: 'block', fontSize: 16, fontWeight: 700 }}>{t('दर्ज की भाषा')}</span>
-              <span className="sub" style={{ display: 'block' }}>{t('स्क्रीन और दर्ज की आवाज़ इसी भाषा में। आप हिंदी, अंग्रेज़ी या मिलाकर, कैसे भी बोलिए।')}</span>
+              <span className="sub" style={{ display: 'block' }}>{t('आप जिस भाषा में बोलेंगी, दर्ज उसी में जवाब देगी। यहाँ बदलना ज़रूरी नहीं।')}</span>
             </span>
             <div className="seg" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
               {LANGS.map((l) => (
@@ -148,7 +148,7 @@ export function Profile({ onBack, onChildren }: { onBack(): void; onChildren(): 
               </span>
             </span>
             {app.state === 'can' && <button className="btn ink" style={{ minHeight: 44, fontSize: 16, padding: '0 18px', borderRadius: 14 }} onClick={app.install}>{t('लगाएँ')}</button>}
-            {app.state === 'done' && <Icon name="check" size={20} color="#2E8B57" weight={3} />}
+            {app.state === 'done' && <Icon name="check" size={20} color="#1E8A5A" weight={3} />}
           </div>
         )}
 

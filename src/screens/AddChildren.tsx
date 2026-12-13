@@ -160,7 +160,7 @@ export function AddChildren({ onBack, setSink }: { onBack(): void; setSink(s: Si
   const status = phase === 'speaking' ? t('सुनिए…') : phase === 'listening' ? t('सुन रही हूँ…') : phase === 'reading' ? t('समझ रही हूँ…') : '';
 
   return (
-    <div className="screen" ref={ref} style={{ background: 'linear-gradient(180deg, #ECEBFA 0%, #F7F5F0 30%)' }}>
+    <div className="screen" ref={ref}>
       <div className="pad" data-in style={{ paddingTop: 24, display: 'flex', alignItems: 'center', gap: 12 }}>
         <button className="round press" onClick={() => { cancelVoice(); onBack(); }} aria-label={t('वापस')}><Icon name="back" size={22} weight={2.4} /></button>
         <span>
@@ -196,7 +196,7 @@ export function AddChildren({ onBack, setSink }: { onBack(): void; setSink(s: Si
 
         {done > 0 && !rows.length && (
           <div className="note pad" data-in style={{ margin: '12px 22px 0', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Icon name="check" size={18} color="#2E8B57" weight={3} />{done} {t('बच्चे जोड़ दिए')}
+            <Icon name="check" size={18} color="#1E8A5A" weight={3} />{done} {t('बच्चे जोड़ दिए')}
           </div>
         )}
 
@@ -215,7 +215,7 @@ export function AddChildren({ onBack, setSink }: { onBack(): void; setSink(s: Si
                     <button className="round press" style={{ width: 40, height: 40 }} aria-label={t('हटाएँ')} onClick={() => setRows(rowsRef.current.filter((x) => x.key !== r.key))}><Icon name="x" size={16} weight={3} /></button>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <div className="seg" style={{ gridTemplateColumns: '1fr 1fr', flex: '1 1 170px', outline: r.sex ? undefined : '2px solid #E0A23B', borderRadius: 16 }}>
+                    <div className="seg" style={{ gridTemplateColumns: '1fr 1fr', flex: '1 1 170px', outline: r.sex ? undefined : '2px solid #C4860A', borderRadius: 16 }}>
                       <button aria-pressed={r.sex === 'F'} onClick={() => edit(r.key, { sex: 'F', sexGuessed: false })}>{t('लड़की')}</button>
                       <button aria-pressed={r.sex === 'M'} onClick={() => edit(r.key, { sex: 'M', sexGuessed: false })}>{t('लड़का')}</button>
                     </div>
