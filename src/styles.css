@@ -388,3 +388,8 @@ table.form td { padding: 11px 8px; border-bottom: 1px solid var(--line); font-we
 /* The bars follow her voice when the microphone can measure it; otherwise they keep their gentle wave. */
 .tk-bars.metered i { animation: none; transform: scaleY(0.14); transition: transform 90ms linear; }
 @media (prefers-reduced-motion: reduce) { .tk-bars.metered i { transition: none; } }
+
+/* Darz's words light up as they are said: grey until spoken, ink once said. */
+.tk-voice.live .w, .tk-state.live .w { color: #B4B0A6; transition: color 0.16s ease; }
+.tk-voice.live .w.on, .tk-state.live .w.on { color: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .tk-voice.live .w, .tk-state.live .w { transition: none; } }

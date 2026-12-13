@@ -239,9 +239,10 @@ const server = createServer(async (req, res) => {
     if (path === '/api/speak' && req.method === 'POST') {
       let body: { text?: string; lang?: string; slow?: boolean };
       try { body = JSON.parse(await readBody(req)); } catch { return send(res, 400, JSON.stringify({ error: 'bad json' })); }
-      const audio = await tts.speak(String(body.text || ''), String(body.lang || 'hi'), !!body.slow);
+      const [audio, marks] = await Promise.all([tts.speak(String(body.text || ''), String(body.lang || 'hi'), !!body.slow), tts.marks(String(body.text || ''), String(body.lang || 'hi'), !!body.slow)]);
       if (!audio) { res.writeHead(204, { 'X-Darz-Voice': tts.on ? 'skipped' : 'off' }); return res.end(); }
-      res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store' });
+      // When each word starts, so the app can light the words up as they are said.
+      res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store', ...(marks?.length ? { 'X-Darz-Marks': marks.join(',') } : {}) });
       return res.end(Buffer.from(audio));
     }
     // The app's own second read: the same question the phone line asks, for a sentence typed or spoken in the browser.

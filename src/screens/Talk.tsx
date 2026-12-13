@@ -11,7 +11,7 @@ import { store, useStore, today, todays, todayHi, type Item, type Rec } from '..
 import { dayOf } from '../lib/progress';
 import { T, type Lang } from '../lib/lang';
 import { ZONES } from '../lib/zones';
-import { listen, speak, beep, buzz, pause, canListen, newToken, live, cancelVoice, hush, prefetchVoice, setSpeechLang, takeGuesses, type ListenHandle, type SpeakReport } from '../lib/speech';
+import { listen, speak, beep, buzz, pause, canListen, newToken, live, cancelVoice, hush, prefetchVoice, setSpeechLang, takeGuesses, wordsOf, type ListenHandle, type SpeakReport } from '../lib/speech';
 import { secondRead, askAgent } from '../lib/phone';
 import { handle, startFor, choose, snapshot, type IO, type Out, type TalkState } from '../lib/talk';
 import { ChildFace, Icon, WorkerFace } from '../ui/bits';
@@ -88,6 +88,8 @@ export function Talk({ memo, feed, setSink, onProfile, onSummary }: {
   const [openId, setOpenId] = useState<string | null>(null);
   /** The line Darz is saying right now, shown under the thread while it is spoken and then gone. */
   const [caption, setCaption] = useState('');
+  /** The line being said and the word it has reached: the words light up from grey to ink as Darz says them. */
+  const [spoken, setSpoken] = useState<Spoken | null>(null);
   /** She is using her voice: after Darz answers, the microphone opens again by itself. */
   const voice = useRef(false);
   const handleRef = useRef<ListenHandle | null>(null);
@@ -138,8 +140,14 @@ export function Talk({ memo, feed, setSink, onProfile, onSummary }: {
       setPhase('speaking');
       prefetchVoice(o.say);
       // A line the thread already shows is not captioned as well.
-      for (const line of o.say) { setCaption(o.show.includes(line) ? '' : line); await speak(line); if (!live(tk)) return; }
+      for (const line of o.say) {
+        setCaption(o.show.includes(line) ? '' : line);
+        setSpoken({ line, word: -1 });
+        await speak(line, (i) => { if (i >= 0) setSpoken({ line, word: i }); });
+        if (!live(tk)) { setSpoken(null); return; }
+      }
       setCaption('');
+      setSpoken(null);
     }
     if (o.stop || !voice.current) { setPhase('idle'); return; }
     listenOnce(true);
@@ -277,7 +285,7 @@ export function Talk({ memo, feed, setSink, onProfile, onSummary }: {
   const status = problem ? t(HELP[problem])
     : phase === 'listening' ? t('सुन रही हूँ… रुकेंगी तो समझ लूँगी')
     : phase === 'thinking' ? t('समझ रही हूँ…')
-    : phase === 'speaking' ? caption || t('बता रही हूँ…')
+    : phase === 'speaking' ? (caption ? <Said text={caption} spoken={spoken} /> : t('बता रही हूँ…'))
     : st.open ? t('जवाब बोलिए, या ऊपर छुएँ')
     : referWait ? t('बोलिए: “रेफ़र कर दिया” या “कल”')
     : quietDay ? t('छूकर बोलिए') : t('छूकर अगला बच्चा बोलिए');
@@ -305,7 +313,7 @@ export function Talk({ memo, feed, setSink, onProfile, onSummary }: {
 
           {now?.said && <div key={now.id} className="tk-said">“{now.said}”</div>}
           {now?.out.map((i) => <Card key={i.id} i={i} rec={i.k === 'record' ? s.records.find((r) => r.childId === i.childId && r.date === i.date) : undefined} lang={lang} onRefer={refer} onSummary={onSummary} />)}
-          {now?.darz && phase !== 'thinking' && <div key={now.id + 'd'} className="tk-voice"><i className="tk-me" aria-hidden>द</i><span>{now.darz}</span></div>}
+          {now?.darz && phase !== 'thinking' && <div key={now.id + 'd'} className={'tk-voice' + (spoken && now.darz.includes(spoken.line) ? ' live' : '')}><i className="tk-me" aria-hidden>द</i><span><Said text={now.darz} spoken={spoken} /></span></div>}
 
           {quietDay && !st.open && phase === 'idle' && (
             <div className="tk-hello">
@@ -351,7 +359,7 @@ export function Talk({ memo, feed, setSink, onProfile, onSummary }: {
             <button className="tk-send press" aria-label={t('भेजें')}><Icon name="up" size={22} color="#fff" weight={2.6} /></button>
           </form>
         )}
-        <span key={phase === 'speaking' ? caption : phase} className={'tk-state' + (problem ? ' warn' : '') + (phase === 'speaking' && !problem ? ' cap' : '')} role="status">{status}</span>
+        <span key={phase === 'speaking' ? caption : phase} className={'tk-state' + (problem ? ' warn' : '') + (phase === 'speaking' && !problem && caption ? ' cap live' : '')} role="status">{status}</span>
         <div className="tk-ctl">
           <button className="tk-side press" onClick={() => setSheet(true)} aria-label={t('बच्चों की सूची')}><Icon name="list" size={22} weight={2} /></button>
           <button className={`tk-mic ${phase}${loud ? ' loud' : ''}`} onClick={onMic} aria-label={phase === 'listening' ? t('बोलना पूरा') : t('छूकर बोलिए')}>
@@ -366,6 +374,27 @@ export function Talk({ memo, feed, setSink, onProfile, onSummary }: {
       {sheet && <Register onClose={() => setSheet(false)} onProfile={onProfile} onSummary={onSummary}
         onPick={(id) => { setSheet(false); local(startFor(id, stRef.current, lang)); }} />}
     </div>
+  );
+}
+
+/** The line Darz is saying, and the word it has reached (-1 before the first). */
+interface Spoken { line: string; word: number }
+
+/**
+ * Darz's words as it says them: what is already said in ink, the word being said and those before it in ink,
+ * the rest of the line and what follows in grey. Outside the line being said, plain text.
+ */
+function Said({ text, spoken }: { text: string; spoken: Spoken | null }) {
+  const at = spoken ? text.indexOf(spoken.line) : -1;
+  if (!spoken || at < 0) return <>{text}</>;
+  const words = wordsOf(spoken.line);
+  const after = text.slice(at + spoken.line.length);
+  return (
+    <>
+      {text.slice(0, at)}
+      {words.map((w, i) => <span key={i} className={'w' + (i <= spoken.word ? ' on' : '')}>{w}{i < words.length - 1 ? ' ' : ''}</span>)}
+      {after && <span className="w">{after}</span>}
+    </>
   );
 }
 

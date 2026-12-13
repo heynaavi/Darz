@@ -5178,6 +5178,7 @@ var refused$1 = false;
 var lastError$1 = "";
 var lastKind = "";
 var esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+var ssmlOf = (text, slow) => `<speak><prosody rate="${slow ? "90%" : "100%"}">${esc(text.slice(0, 600))}</prosody></speak>`;
 var calls$1 = [];
 var allow$1 = () => {
 	const now = Date.now();
@@ -5194,6 +5195,27 @@ var voice = {
 	/** Only the kind of the last failure ("AccessDeniedException"), safe to show anyone. */
 	kind: () => lastKind,
 	speaks: (lang) => lang in VOICES,
+	/**
+	* When each word of a line starts, in ms from the start of its MP3, in the order the words are written.
+	* Asked of Polly alongside the audio, so the app can light up each word as it is said. Null when unavailable.
+	*/
+	async marks(text, lang, slow) {
+		if (!voice.on || !VOICES[lang] || !text.trim() || !client) return null;
+		try {
+			const out = await client.send(new SynthesizeSpeechCommand({
+				Engine: "neural",
+				OutputFormat: "json",
+				SpeechMarkTypes: ["word"],
+				TextType: "ssml",
+				Text: ssmlOf(text, slow),
+				...VOICES[lang]
+			}), { abortSignal: AbortSignal.timeout(4e3) });
+			if (!out.AudioStream) return null;
+			return new TextDecoder().decode(await out.AudioStream.transformToByteArray()).split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((m) => m.type === "word").map((m) => m.time);
+		} catch {
+			return null;
+		}
+	},
 	/** One line as MP3, or null (off, refused, too many, slow). Never throws. */
 	async speak(text, lang, slow) {
 		if (!voice.on || !VOICES[lang] || !text.trim() || !allow$1()) return null;
@@ -5205,7 +5227,7 @@ var voice = {
 				...env$1.AWS_SESSION_TOKEN ? { sessionToken: env$1.AWS_SESSION_TOKEN } : {}
 			} } : {}
 		});
-		const ssml = `<speak><prosody rate="${slow ? "90%" : "100%"}">${esc(text.slice(0, 600))}</prosody></speak>`;
+		const ssml = ssmlOf(text, slow);
 		try {
 			const out = await client.send(new SynthesizeSpeechCommand({
 				Engine: "neural",
@@ -5920,7 +5942,7 @@ async function speakLine(req, res) {
 	} catch {
 		return json(res, 400, { error: "bad json" });
 	}
-	const audio = await voice.speak(String(body.text || ""), String(body.lang || "hi"), !!body.slow);
+	const [audio, marks] = await Promise.all([voice.speak(String(body.text || ""), String(body.lang || "hi"), !!body.slow), voice.marks(String(body.text || ""), String(body.lang || "hi"), !!body.slow)]);
 	if (!audio) {
 		res.statusCode = 204;
 		res.setHeader("X-Darz-Voice", `${voice.on ? "skipped" : "off"}${voice.kind() ? `; ${voice.kind()}` : ""}`);
@@ -5929,6 +5951,7 @@ async function speakLine(req, res) {
 	res.statusCode = 200;
 	res.setHeader("Content-Type", "audio/mpeg");
 	res.setHeader("Cache-Control", "no-store");
+	if (marks?.length) res.setHeader("X-Darz-Marks", marks.join(","));
 	res.end(Buffer.from(audio));
 }
 /** What she said, from a short recording (?lang=hi). 204 when Deepgram is off or failed: the app then uses the phone's recogniser. */

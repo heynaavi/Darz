@@ -353,13 +353,15 @@ export const cloudVoiceFor = (l: Lang) => cloud && CLOUD_LANGS.includes(l);
 export const onCloudVoice = (fn: () => void) => { cloudSubs.add(fn); return () => { cloudSubs.delete(fn); }; };
 // The natural voice speaks unless she picked one of the phone's voices for this language.
 const useCloud = () => cloudVoiceFor(speechLang) && (!chosen[speechLang] || chosen[speechLang] === DARZ_VOICE);
-const clips = new Map<string, Promise<string | null>>();
+/** A fetched line: its decoded sound (played through the same audio context as the tones), the raw MP3 as a fallback, and when each word starts. */
+interface Clip { buf: AudioBuffer | null; bytes: ArrayBuffer; marks: number[] }
+const clips = new Map<string, Promise<Clip | null>>();
 let player: HTMLAudioElement | null = null;
 let stopPlaying: (() => void) | null = null;
 function stopClip() { try { player?.pause(); } catch { /* nothing playing */ } stopPlaying?.(); stopPlaying = null; }
 
 const clipKey = (text: string) => `${speechLang}|${slow ? 1 : 0}|${text}`;
-function clip(text: string): Promise<string | null> {
+function clip(text: string): Promise<Clip | null> {
   const key = clipKey(text);
   let p = clips.get(key);
   if (!p) {
@@ -370,10 +372,16 @@ function clip(text: string): Promise<string | null> {
         window.clearTimeout(t);
         if (r.status === 204 && (r.headers.get('X-Darz-Voice') || '').startsWith('off')) cloud = false;
         if (r.status !== 200) return null;
-        return URL.createObjectURL(await r.blob());
+        const marks = (r.headers.get('X-Darz-Marks') || '').split(',').map(Number).filter((n) => Number.isFinite(n));
+        const bytes = await r.arrayBuffer();
+        let buf: AudioBuffer | null = null;
+        const c = audio();
+        // decodeAudioData takes the buffer away from us, so it decodes a copy and the MP3 stays for the fallback.
+        if (c) buf = await new Promise<AudioBuffer | null>((ok) => { try { c.decodeAudioData(bytes.slice(0), (b) => ok(b), () => ok(null)); } catch { ok(null); } });
+        return { buf, bytes, marks };
       })
       .catch(() => null);
-    p.then((u) => { if (!u) clips.delete(key); });
+    p.then((c) => { if (!c) clips.delete(key); });
     clips.set(key, p);
   }
   return p;
@@ -383,28 +391,100 @@ export function prefetchVoice(lines: string[]) {
   if (!useCloud()) return;
   for (const l of lines) if (l) clip(speechLang === 'en' ? l : forVoice(l));
 }
-/** Plays a fetched line: 'ok' when it played to the end, 'stopped' when we cut it, otherwise why it would not play. */
-function play(url: string): Promise<string> {
+
+/** The words of a line as the screen shows them. Darz lights them up one by one as it says them. */
+export const wordsOf = (text: string) => text.split(/\s+/).filter(Boolean);
+/** Called with the index of the word being said, and with -1 when the line is over. */
+export type OnWord = (i: number) => void;
+
+/** When each written word starts, in ms: Polly's marks when they match the words, else an estimate from word length. */
+function timings(words: string[], marks: number[], ms: number): number[] {
+  if (marks.length === words.length) return marks;
+  if (marks.length > 1) return words.map((_, i) => marks[Math.min(marks.length - 1, Math.round((i * marks.length) / words.length))]);
+  const weight = words.map((w) => Array.from(w).length + 2);
+  const total = weight.reduce((a, b) => a + b, 0);
+  let at = 0;
+  return weight.map((w) => { const t = (at / total) * ms; at += w; return t; });
+}
+
+/** Lights the words up against a clock that says how far into the line we are. Returns a stop. */
+function follow(words: string[], times: number[], now: () => number, onWord?: OnWord): () => void {
+  if (!onWord || !words.length) return () => undefined;
+  let last = -2;
+  let raf = 0;
+  const step = () => {
+    const t = now();
+    let i = -1;
+    while (i + 1 < times.length && times[i + 1] <= t) i++;
+    const at = Math.max(0, i);
+    if (at !== last) { last = at; onWord(at); }
+    raf = window.requestAnimationFrame(step);
+  };
+  step();
+  return () => window.cancelAnimationFrame(raf);
+}
+
+/**
+ * Plays a fetched line. Through the audio context first: it is the one the start and stop tones use, so if she hears
+ * the tones she hears Darz, and Safari and iPhones do not block it once a tap has woken it. The old audio element
+ * is the fallback. Resolves 'ok' when it played to the end, 'stopped' when we cut it, otherwise why it would not play.
+ */
+async function play(c: Clip, words: string[], onWord?: OnWord): Promise<string> {
+  const ac = audio();
+  if (ac && c.buf) {
+    if (ac.state !== 'running') { try { await Promise.race([ac.resume(), pause(400)]); } catch { /* try the element */ } }
+    if (ac.state === 'running') {
+      return new Promise((resolve) => {
+        const src = ac.createBufferSource();
+        src.buffer = c.buf;
+        const gain = ac.createGain();
+        gain.gain.value = 1.25;
+        const comp = ac.createDynamicsCompressor();
+        src.connect(gain).connect(comp).connect(ac.destination);
+        const t0 = ac.currentTime + 0.02;
+        const times = timings(words, c.marks, c.buf!.duration * 1000);
+        let unfollow = () => undefined as void;
+        let done = false;
+        const end = (r: string) => { if (done) return; done = true; unfollow(); onWord?.(-1); stopPlaying = null; resolve(r); };
+        stopPlaying = () => { try { src.stop(); } catch { /* not started */ } end('stopped'); };
+        src.onended = () => end('ok');
+        try { src.start(t0); } catch { end('error'); return; }
+        unfollow = follow(words, times, () => (ac.currentTime - t0) * 1000, onWord);
+      });
+    }
+  }
+  // The audio element, with the same words lit against its own clock.
   player ??= new Audio();
   const a = player;
+  const url = URL.createObjectURL(new Blob([c.bytes], { type: 'audio/mpeg' }));
   return new Promise((resolve) => {
     let done = false;
-    const end = (r: string) => { if (done) return; done = true; a.onended = a.onerror = null; stopPlaying = null; resolve(r); };
+    let unfollow = () => undefined as void;
+    const end = (r: string) => { if (done) return; done = true; unfollow(); onWord?.(-1); a.onended = a.onerror = a.onplaying = null; stopPlaying = null; URL.revokeObjectURL(url); resolve(r); };
     stopPlaying = () => end('stopped');
     a.onended = () => end('ok');
     a.onerror = () => end('error');
+    a.onplaying = () => { unfollow(); unfollow = follow(words, timings(words, c.marks, (a.duration || 3) * 1000), () => a.currentTime * 1000, onWord); };
     a.src = url;
     a.play().catch((e) => end((e as Error)?.name === 'NotAllowedError' ? 'blocked' : 'error'));
   });
 }
 // Phones only let a page play sound after a tap, and an iPhone keeps its own voice silent unless it first spoke
-// inside a tap. Every tap (while nothing is playing) keeps all three unlocked: the player, the tones, the phone's voice.
+// inside a tap. Every tap (while nothing is playing) keeps all three awake: the audio context, the element, the phone's voice.
 let warmed = false;
 export function unlockSound() {
   try {
-    audio();
+    const c = audio();
+    if (c) {
+      // A single silent sample, played inside the tap, is what fully wakes an iPhone's audio.
+      const b = c.createBuffer(1, 1, 22050);
+      const s0 = c.createBufferSource();
+      s0.buffer = b;
+      s0.connect(c.destination);
+      s0.start(0);
+    }
     player ??= new Audio();
-    if (player.paused) {
+    if (player.paused && !stopPlaying) {
       player.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
       player.play().catch(() => undefined);
     }
@@ -416,36 +496,41 @@ export function unlockSound() {
     }
   } catch { /* sound is set up on the next tap */ }
 }
-if (typeof window !== 'undefined') window.addEventListener('pointerdown', unlockSound, { capture: true });
+if (typeof window !== 'undefined') {
+  window.addEventListener('pointerdown', unlockSound, { capture: true });
+  window.addEventListener('keydown', unlockSound, { capture: true });
+}
 
 /** Which voice said the last line, and why not the natural one, for the evaluator panel and the screen. */
-export interface SpeakReport { how: 'natural' | 'phone' | 'none'; why?: string; ms: number }
+export interface SpeakReport { how: 'natural' | 'phone' | 'none'; why?: string; ms: number; via?: 'context' | 'element' }
 const told = (r: SpeakReport) => { try { window.dispatchEvent(new CustomEvent('darz:speak', { detail: r })); } catch { /* no window */ } };
 
-/** Says one line and resolves when it has finished (or when it clearly never will). */
-export async function speak(text: string): Promise<void> {
+/** Says one line and resolves when it has finished (or when it clearly never will). `onWord` follows the words as they are said. */
+export async function speak(text: string, onWord?: OnWord): Promise<void> {
   if (!text) return;
   const t0 = Date.now();
+  const words = wordsOf(text);
   let why = cloud ? (CLOUD_LANGS.includes(speechLang) ? 'chosen' : 'language') : 'server-off';
   if (useCloud()) {
     const at = token;
-    const url = await clip(speechLang === 'en' ? text : forVoice(text));
+    const c = await clip(speechLang === 'en' ? text : forVoice(text));
     if (at !== token) return;
-    if (url) {
+    if (c) {
       const waited = Date.now() - t0;
-      const r = await play(url);
-      if (r === 'ok') { told({ how: 'natural', ms: waited }); return; }
+      const via = c.buf && audio()?.state === 'running' ? 'context' : 'element';
+      const r = await play(c, words, onWord);
+      if (r === 'ok') { told({ how: 'natural', ms: waited, via }); return; }
       if (r === 'stopped') return;
       why = 'play-' + r;
     } else why = 'fetch-failed';
   }
   const before = Date.now() - t0;
-  const ok = await speakOnDevice(text);
+  const ok = await speakOnDevice(text, words, onWord);
   if (ok !== 'stopped') told({ how: ok === 'ok' ? 'phone' : 'none', why, ms: before });
 }
 
 /** The phone's own voice: 'ok' once it was heard to start, 'silent' when it never started, 'stopped' when cut off. */
-function speakOnDevice(text: string): Promise<'ok' | 'silent' | 'stopped'> {
+function speakOnDevice(text: string, words: string[] = wordsOf(text), onWord?: OnWord): Promise<'ok' | 'silent' | 'stopped'> {
   if (!canSpeak() || !text) return Promise.resolve('silent');
   const at = token;
   return new Promise((resolve) => {
@@ -458,10 +543,27 @@ function speakOnDevice(text: string): Promise<'ok' | 'silent' | 'stopped'> {
     u.rate = slow ? 0.88 : 1;
     let finished = false;
     let started = false;
-    const end = () => { if (!finished) { finished = true; window.clearTimeout(guard); resolve(at !== token ? 'stopped' : started ? 'ok' : 'silent'); } };
+    let unfollow = () => undefined as void;
+    // Word starts as character offsets, to match the voice's own word events when it sends them.
+    const starts: number[] = [];
+    { let pos = 0; for (const w of words) { const i = text.indexOf(w, pos); starts.push(i < 0 ? pos : i); pos = (i < 0 ? pos : i) + w.length; } }
+    let heard = false;
+    const end = () => { if (!finished) { finished = true; unfollow(); onWord?.(-1); window.clearTimeout(guard); resolve(at !== token ? 'stopped' : started ? 'ok' : 'silent'); } };
     // Some browsers never fire "end"; do not let a missing event freeze the flow.
     const guard = window.setTimeout(end, 2500 + text.length * 140);
-    u.onstart = () => { started = true; };
+    u.onstart = () => {
+      started = true;
+      // Until the voice says where it is, the words follow an estimate of its pace.
+      const t = Date.now();
+      unfollow = follow(words, timings(words, [], text.length * (slow ? 85 : 72)), () => (heard ? -1 : Date.now() - t), (i) => { if (!heard) onWord?.(i); });
+    };
+    u.onboundary = (e: SpeechSynthesisEvent) => {
+      if (e.name && e.name !== 'word') return;
+      heard = true;
+      let i = 0;
+      while (i + 1 < starts.length && starts[i + 1] <= e.charIndex) i++;
+      onWord?.(i);
+    };
     u.onend = end;
     u.onerror = end;
     try { window.speechSynthesis.speak(u); } catch { end(); }

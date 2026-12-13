@@ -18,6 +18,7 @@ let refused = false;
 let lastError = '';
 let lastKind = '';
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const ssmlOf = (text: string, slow: boolean) => `<speak><prosody rate="${slow ? '90%' : '100%'}">${esc(text.slice(0, 600))}</prosody></speak>`;
 
 // Every clip is paid for and the site is public: at most 120 a minute per running copy.
 const calls: number[] = [];
@@ -36,6 +37,22 @@ export const voice = {
   kind: () => lastKind,
   speaks: (lang: string) => lang in VOICES,
 
+  /**
+   * When each word of a line starts, in ms from the start of its MP3, in the order the words are written.
+   * Asked of Polly alongside the audio, so the app can light up each word as it is said. Null when unavailable.
+   */
+  async marks(text: string, lang: string, slow: boolean): Promise<number[] | null> {
+    if (!voice.on || !VOICES[lang] || !text.trim() || !client) return null;
+    try {
+      const out = await client.send(new SynthesizeSpeechCommand({
+        Engine: 'neural', OutputFormat: 'json', SpeechMarkTypes: ['word'], TextType: 'ssml', Text: ssmlOf(text, slow), ...VOICES[lang],
+      }), { abortSignal: AbortSignal.timeout(4000) });
+      if (!out.AudioStream) return null;
+      const lines = new TextDecoder().decode(await out.AudioStream.transformToByteArray()).split('\n').filter(Boolean);
+      return lines.map((l) => JSON.parse(l) as { time: number; type: string }).filter((m) => m.type === 'word').map((m) => m.time);
+    } catch { return null; }
+  },
+
   /** One line as MP3, or null (off, refused, too many, slow). Never throws. */
   async speak(text: string, lang: string, slow: boolean): Promise<Uint8Array | null> {
     if (!voice.on || !VOICES[lang] || !text.trim() || !allow()) return null;
@@ -47,7 +64,7 @@ export const voice = {
         ? { credentials: { accessKeyId: env.AWS_ACCESS_KEY_ID, secretAccessKey: env.AWS_SECRET_ACCESS_KEY, ...(env.AWS_SESSION_TOKEN ? { sessionToken: env.AWS_SESSION_TOKEN } : {}) } }
         : {}),
     });
-    const ssml = `<speak><prosody rate="${slow ? '90%' : '100%'}">${esc(text.slice(0, 600))}</prosody></speak>`;
+    const ssml = ssmlOf(text, slow);
     try {
       const out = await client.send(new SynthesizeSpeechCommand({
         Engine: 'neural', OutputFormat: 'mp3', SampleRate: '24000', TextType: 'ssml', Text: ssml, ...VOICES[lang],

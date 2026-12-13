@@ -78,11 +78,13 @@ export async function speakLine(req: Req, res: ServerResponse) {
   if (req.method !== 'POST') return json(res, 405, { error: 'POST only' });
   let body: Record<string, unknown>;
   try { body = await bodyOf(req); } catch { return json(res, 400, { error: 'bad json' }); }
-  const audio = await voice.speak(String(body.text || ''), String(body.lang || 'hi'), !!body.slow);
+  const [audio, marks] = await Promise.all([voice.speak(String(body.text || ''), String(body.lang || 'hi'), !!body.slow), voice.marks(String(body.text || ''), String(body.lang || 'hi'), !!body.slow)]);
   if (!audio) { res.statusCode = 204; res.setHeader('X-Darz-Voice', `${voice.on ? 'skipped' : 'off'}${voice.kind() ? `; ${voice.kind()}` : ''}`); return res.end(); }
   res.statusCode = 200;
   res.setHeader('Content-Type', 'audio/mpeg');
   res.setHeader('Cache-Control', 'no-store');
+  // When each word starts, so the app can light the words up as they are said.
+  if (marks?.length) res.setHeader('X-Darz-Marks', marks.join(','));
   res.end(Buffer.from(audio));
 }
 
