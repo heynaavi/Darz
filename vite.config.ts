@@ -1,7 +1,8 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
-const phone = { '/api': 'http://localhost:8080', '/test-line': { target: 'ws://localhost:8080', ws: true } };
+// /voice and /relay are Twilio's: with them here, one tunnel to this dev server carries the app, the API and real calls.
+const phone = { '/api': 'http://localhost:8080', '/voice': 'http://localhost:8080', '/test-line': { target: 'ws://localhost:8080', ws: true }, '/relay': { target: 'ws://localhost:8080', ws: true } };
 
 const tunnels = ['.trycloudflare.com', '.ngrok-free.app', '.ngrok.app'];
 

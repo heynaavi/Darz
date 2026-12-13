@@ -7,6 +7,15 @@ import { showAge, fmt } from './numbers';
 
 const D: Record<string, [mr: string, en: string]> = {
   // The conversation screen.
+  // The call.
+  'दर्ज को कॉल': ['दर्जला कॉल', 'Call Darz'],
+  'कॉल': ['कॉल', 'Call'],
+  'जुड़ रहा है…': ['जोडत आहे…', 'Connecting…'],
+  'दर्ज बोल रही है': ['दर्ज बोलत आहे', 'Darz is speaking'],
+  'कॉल खत्म': ['कॉल संपला', 'Call ended'],
+  'बटन वाले फ़ोन से भी यही बात होती है। जो दर्ज होगा, चैट में दिखेगा।': ['बटणांच्या फोनवरूनही असंच बोलता येतं. जे नोंदवलं जाईल ते चॅटमध्ये दिसेल.', 'A keypad phone gets this same conversation. What gets recorded shows in the chat.'],
+  'वापस चैट पर': ['परत चॅटवर', 'Back to chat'],
+  'कॉल काटें': ['कॉल बंद करा', 'Hang up'],
   // The tour.
   'उदाहरण': ['उदाहरण', 'Example'],
   'सीखें': ['शिका', 'Learn'],

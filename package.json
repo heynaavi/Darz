@@ -12,7 +12,8 @@
     "server:build": "vite build --config vite.server.config.ts",
     "server": "node --env-file-if-exists=.env dist-server/index.js",
     "test-call": "node server/test-call.mjs",
-    "api:build": "vite build --config vite.api.config.ts"
+    "api:build": "vite build --config vite.api.config.ts",
+    "tunnel": "node server/tunnel.mjs"
   },
   "dependencies": {
     "@anthropic-ai/bedrock-sdk": "^1.3.0",

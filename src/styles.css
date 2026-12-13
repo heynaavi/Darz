@@ -441,3 +441,26 @@ table.form td { padding: 11px 8px; border-bottom: 1px solid var(--line); font-we
 .tk-spot { position: relative; animation: tkspot 1.6s ease-in-out infinite; }
 @keyframes tkspot { 0%, 100% { box-shadow: 0 0 0 0 rgba(21, 23, 28, 0); } 50% { box-shadow: 0 0 0 6px rgba(21, 23, 28, 0.14); } }
 @media (prefers-reduced-motion: reduce) { .tk-spot, .tk-tour, .tk-tour-show > * { animation: none; } }
+
+/* Call Darz: a full-screen call, Darz's face breathing while it speaks, her words as they are heard. */
+.call { position: fixed; inset: 0; z-index: 40; background: #15171C; color: #fff; display: flex; flex-direction: column; align-items: center; padding: max(20px, env(safe-area-inset-top)) 22px max(24px, env(safe-area-inset-bottom)); gap: 14px; animation: tkin 0.3s ease both; }
+.call-top { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; color: rgba(255,255,255,0.75); }
+.call-dot { width: 9px; height: 9px; border-radius: 50%; background: #3CB371; }
+.call-dot.ringing { background: #D99A00; animation: callblink 1s ease-in-out infinite; }
+.call-dot.ended { background: #888; }
+@keyframes callblink { 50% { opacity: 0.3; } }
+.call-face { margin-top: 6vh; border-radius: 50%; background: #F4F1EA; padding: 10px; box-shadow: 0 0 0 0 rgba(255,255,255,0.18); }
+.call-face.speaking { animation: callpulse 1.2s ease-in-out infinite; }
+.call-face.listening { box-shadow: 0 0 0 6px rgba(60,179,113,0.55); }
+@keyframes callpulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,255,255,0.22); } 50% { box-shadow: 0 0 0 18px rgba(255,255,255,0); } }
+.call-status { font-size: 20px; font-weight: 700; }
+.call-log { flex: 1; width: 100%; max-width: 460px; overflow-y: auto; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; }
+.call-log p { margin: 0; font-size: 17px; line-height: 1.4; padding: 8px 12px; border-radius: 14px; max-width: 88%; animation: tkin 0.3s ease both; }
+.call-log p.darz { background: rgba(255,255,255,0.1); align-self: flex-start; }
+.call-log p.her { background: #F4F1EA; color: #15171C; align-self: flex-end; }
+.call-log p.live { opacity: 0.6; }
+.call-note { font-size: 13px; color: rgba(255,255,255,0.55); text-align: center; margin: 0; max-width: 340px; }
+.call-end { width: 70px; height: 70px; border-radius: 50%; background: #D64541; display: grid; place-items: center; }
+.call-end svg { transform: rotate(135deg); }
+.call-end.done { width: auto; height: 54px; border-radius: 16px; padding: 0 26px; background: #fff; color: #15171C; font-size: 17px; font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { .call-face.speaking, .call-dot.ringing { animation: none; } }

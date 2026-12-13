@@ -4,6 +4,9 @@
 // Starts with no keys at all, so `docker compose up` never breaks: without Twilio settings it still
 // serves the records API and the free test line, and /voice answers with a short "not set up" line.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { parseUtterance } from '../src/lib/parse';
+import { matchChild } from '../src/lib/match';
+import type { Snapshot } from '../src/lib/agent';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
@@ -24,11 +27,20 @@ import { isLang, localeOf, type Lang } from '../src/lib/lang';
 const LINE_LANG: Lang = isLang(process.env.DARZ_LANG) ? process.env.DARZ_LANG : 'hi';
 
 const env = process.env;
+const DATA_DIR_EARLY = env.DATA_DIR || join(process.cwd(), 'data');
 const PORT = Number(env.PORT || 8080);
-const PUBLIC_URL = (env.PUBLIC_URL || '').replace(/\/$/, '');
+/**
+ * The public https address Twilio reaches this server at. Set PUBLIC_URL, or run `npm run tunnel`, which opens a
+ * Cloudflare quick tunnel and writes its address to data/public-url.txt: read fresh each time, so a new tunnel
+ * needs no restart.
+ */
+const publicUrl = (): string => {
+  if (env.PUBLIC_URL) return env.PUBLIC_URL.replace(/\/$/, '');
+  try { return readFileSync(join(DATA_DIR_EARLY, 'public-url.txt'), 'utf8').trim().replace(/\/$/, ''); } catch { return ''; }
+};
 const AUTH_TOKEN = env.TWILIO_AUTH_TOKEN || '';
 const WORKERS = (env.DARZ_WORKERS || '').split(',').map((s) => s.trim()).filter(Boolean);
-const DATA_DIR = env.DATA_DIR || join(process.cwd(), 'data');
+const DATA_DIR = DATA_DIR_EARLY;
 
 // ---------- records, kept on disk so a restart loses nothing ----------
 mkdirSync(DATA_DIR, { recursive: true });
@@ -84,7 +96,7 @@ const TEST_LINE = env.DARZ_TEST_LINE !== 'off';
 function signedByTwilio(req: IncomingMessage, params: URLSearchParams): boolean {
   if (!AUTH_TOKEN) return true;
   const sig = String(req.headers['x-twilio-signature'] || '');
-  const url = PUBLIC_URL + (req.url || '');
+  const url = publicUrl() + (req.url || '');
   const data = url + [...params.keys()].sort().map((k) => k + params.get(k)).join('');
   const want = createHmac('sha1', AUTH_TOKEN).update(data).digest('base64');
   return sig.length === want.length && timingSafeEqual(Buffer.from(sig), Buffer.from(want));
@@ -99,7 +111,9 @@ const sayAndHang = (line: string) => `<?xml version="1.0" encoding="UTF-8"?><Res
 async function voice(req: IncomingMessage, res: ServerResponse) {
   const params = new URLSearchParams(await readBody(req));
   if (!signedByTwilio(req, params)) return send(res, 403, 'bad signature', 'text/plain');
-  const from = params.get('From') || '';
+  // A call Darz placed ("call me") comes from the Twilio number: the worker is the one called.
+  const from = (params.get('Direction') || '').startsWith('outbound') ? params.get('To') || '' : params.get('From') || '';
+  const PUBLIC_URL = publicUrl();
   if (!PUBLIC_URL) return send(res, 200, sayAndHang('दर्ज की फ़ोन लाइन अभी चालू नहीं है।'), 'text/xml');
   if (WORKERS.length && !WORKERS.includes(from)) return send(res, 200, sayAndHang('यह नंबर दर्ज में नहीं है। अपनी सुपरवाइज़र से बात कीजिए।'), 'text/xml');
 
@@ -125,8 +139,11 @@ function relay(ws: WebSocket, channel: 'phone' | 'test', startLang: Lang = LINE_
   let from = '';
   let silence: ReturnType<typeof setTimeout> | undefined;
 
+  const recent: Snapshot['recent'] = [];
   const say = (line: string, end = false) => {
     if (silence) clearTimeout(silence);
+    if (line) recent.push({ who: 'darz', text: line });
+    if (recent.length > 12) recent.splice(0, recent.length - 12);
     const l = live.get(id);
     if (l && line) { l.said = line; l.at = Date.now(); }
     // She asked for another language: tell the line to listen and speak in it from here on.
@@ -167,6 +184,21 @@ function relay(ws: WebSocket, channel: 'phone' | 'test', startLang: Lang = LINE_
       const heard = String(m.voicePrompt || '');
       const l = live.get(id);
       if (l) { l.heard = heard; l.read = undefined; l.at = Date.now(); }
+      recent.push({ who: 'worker', text: heard });
+      // Between visits, a sentence with no child and no number is a question or a chat ("kitne baaki hain",
+      // "kam vazan mein kya khilaun"): the same agent the app uses answers it in words. A visit stays with the rules.
+      const v = call.view;
+      const atRest = v.name === 'home' || v.name === 'result' || (v.name === 'listen' && (v.purpose === 'visit' || v.purpose === 'name') && !v.draft.childId);
+      const p = parseUtterance(heard);
+      const reply = p.yes || p.neg || p.done || p.repeat || p.wait || p.cancel || heard.trim().split(/\s+/).length < 2;
+      if (atRest && !reply && p.weight === undefined && p.height === undefined && !matchChild(heard, ROSTER).candidates.length) {
+        const a = await runAgent(heard, callSnapshot(call.lang, recent), []);
+        if (a && a.say.trim() && a.actions.every((x) => x.t === 'feedback' || x.t === 'tour')) {
+          for (const x of a.actions) if (x.t === 'feedback') console.log(`feedback (phone): ${x.text}`);
+          if (l) l.read = undefined;
+          return say(a.say.trim());
+        }
+      }
       // The rules go first. Only a sentence they cannot use is shown to Claude, and Claude's reading
       // goes back through the same rules as a plain sentence, so it is checked and read back like any other.
       let text = heard;
@@ -200,6 +232,45 @@ function relay(ws: WebSocket, channel: 'phone' | 'test', startLang: Lang = LINE_
   });
 }
 
+/** What the agent is told on a call: every child with last month's numbers and today's record, and the call so far. */
+function callSnapshot(lang: Lang, recent: Snapshot['recent']): Snapshot {
+  const todays = store.todays();
+  return {
+    date: today(),
+    language: lang,
+    children: ROSTER.map((c) => {
+      const r = todays.find((x) => x.childId === c.id);
+      return {
+        id: c.id, name: c.nameEn, name_hindi: c.nameHi, sex: c.sex,
+        ...(c.ageMonths !== undefined ? { age_months: c.ageMonths } : {}),
+        last_month: { weight_kg: c.last.weight, height_cm: c.last.height },
+        ...(r ? { today: { weight_kg: r.weight, height_cm: r.height, zone: r.zone, ...(r.referral ? { referral: r.referral } : {}) } } : {}),
+      };
+    }),
+    recent: recent.slice(-12),
+  };
+}
+
+// ---------- "Call me": Darz rings the worker's phone (works on a Twilio trial, to a verified number) ----------
+const CALL_TO = (env.DARZ_CALL_TO || WORKERS[0] || '').trim();
+const canCallMe = () => !!(env.TWILIO_ACCOUNT_SID && AUTH_TOKEN && env.TWILIO_NUMBER && CALL_TO && publicUrl());
+let lastCallMe = 0;
+async function callMe(): Promise<{ ok: boolean; error?: string }> {
+  if (!canCallMe()) return { ok: false, error: 'not set up' };
+  if (Date.now() - lastCallMe < 20_000) return { ok: false, error: 'busy' };
+  lastCallMe = Date.now();
+  const sid = env.TWILIO_ACCOUNT_SID!;
+  const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Calls.json`, {
+    method: 'POST',
+    headers: { Authorization: 'Basic ' + Buffer.from(`${sid}:${AUTH_TOKEN}`).toString('base64'), 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ To: CALL_TO, From: env.TWILIO_NUMBER!, Url: publicUrl() + '/voice', Method: 'POST' }).toString(),
+  }).catch(() => null);
+  if (!r || !r.ok) { const t = r ? await r.text().catch(() => '') : 'no network'; console.error('call me failed:', r?.status, t.slice(0, 300)); return { ok: false, error: 'twilio' }; }
+  console.log('call me: ringing the worker');
+  return { ok: true };
+}
+const lineState = () => ({ on: !!publicUrl(), callMe: canCallMe(), number: env.TWILIO_NUMBER || '' });
+
 // ---------- the browser "Call Darz" button: a Twilio Voice access token (optional) ----------
 function voiceToken(): string | null {
   const { TWILIO_ACCOUNT_SID: sid, TWILIO_API_KEY: key, TWILIO_API_SECRET: secret, TWILIO_TWIML_APP_SID: app } = env;
@@ -223,7 +294,7 @@ const server = createServer(async (req, res) => {
     const readerState = { on: reader.on, provider: reader.provider, model: reader.model, error: reader.error() };
     const voiceState = { on: tts.on, error: tts.error() };
     const hearState = { on: hear.on, error: hear.error() };
-    if (path === '/api/health') return send(res, 200, JSON.stringify({ ok: true, phone: !!PUBLIC_URL, token: !!voiceToken(), reader: readerState, voice: voiceState, hear: hearState }));
+    if (path === '/api/health') return send(res, 200, JSON.stringify({ ok: true, phone: !!publicUrl(), token: !!voiceToken(), reader: readerState, voice: voiceState, hear: hearState }));
     // What she said, from a short recording. 204 when Deepgram is off or failed: the app then uses the phone's recogniser.
     if (path === '/api/hear' && req.method === 'POST') {
       const chunks: Buffer[] = [];
@@ -294,7 +365,11 @@ const server = createServer(async (req, res) => {
     }
     if (path === '/api/state') {
       const calls = [...live.values()].filter((l) => Date.now() - l.at < 5 * 60_000);
-      return send(res, 200, JSON.stringify({ records: store.todays(), calls, reader: readerState, voice: voiceState, hear: hearState }));
+      return send(res, 200, JSON.stringify({ records: store.todays(), calls, line: lineState(), reader: readerState, voice: voiceState, hear: hearState }));
+    }
+    if (path === '/api/call-me' && req.method === 'POST') {
+      const out = await callMe();
+      return send(res, out.ok ? 200 : out.error === 'busy' ? 429 : 503, JSON.stringify(out));
     }
     if (path === '/api/token') {
       const t = voiceToken();
@@ -321,7 +396,8 @@ server.on('upgrade', (req, socket, head) => {
 
 server.listen(PORT, () => {
   console.log(`Darz phone server on :${PORT}`);
-  console.log(PUBLIC_URL ? `Twilio Voice webhook: ${PUBLIC_URL}/voice` : 'No PUBLIC_URL set: the phone line is off, the test line and records API still work.');
+  console.log(publicUrl() ? `Twilio Voice webhook: ${publicUrl()}/voice` : 'No public address yet: run `npm run tunnel`, or set PUBLIC_URL. The test line and records API work meanwhile.');
+  console.log(canCallMe() ? `Call me: rings ${CALL_TO.slice(0, 4)}…${CALL_TO.slice(-2)} from ${env.TWILIO_NUMBER}.` : 'Call me: off (needs TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_NUMBER, DARZ_CALL_TO and a public address).');
   console.log(reader.on ? `Second reader: Claude (${reader.model}) through ${reader.provider === 'bedrock' ? 'Amazon Bedrock' : 'the Claude API'}.` : 'Second reader: off (no Bedrock or Claude key set). The rules work alone.');
   if (reader.on) void reader.warm();
 });

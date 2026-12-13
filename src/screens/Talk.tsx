@@ -13,7 +13,8 @@ import { dayOf } from '../lib/progress';
 import { T, type Lang } from '../lib/lang';
 import { ZONES } from '../lib/zones';
 import { listen, speak, beep, buzz, pause, canListen, newToken, live, cancelVoice, hush, prefetchVoice, setSpeechLang, takeGuesses, wordsOf, type ListenHandle, type SpeakReport } from '../lib/speech';
-import { secondRead, askAgent } from '../lib/phone';
+import { secondRead, askAgent, usePhoneLine } from '../lib/phone';
+import { CallDarz } from '../ui/CallDarz';
 import { handle, startFor, choose, snapshot, type IO, type Out, type TalkState } from '../lib/talk';
 import { ChildFace, Icon, WorkerFace } from '../ui/bits';
 import { t, nm, firstNm, ageL, aboutL, dateL } from '../lib/tx';
@@ -97,6 +98,10 @@ export function Talk({ memo, feed, setSink, onProfile, onSummary }: {
   const [openId, setOpenId] = useState<string | null>(null);
   /** The step of the tour on screen, or null when no tour is open. */
   const [tour, setTour] = useState<number | null>(null);
+  /** The call screen is open. Only where the Darz phone server runs (this Mac, or a tunnel to it), not the hosted site. */
+  const [calling, setCalling] = useState(false);
+  const line = usePhoneLine();
+  const canCall = line.online && !line.still;
   const tourRef = useRef<number | null>(null);
   /** The line Darz is saying right now, shown under the thread while it is spoken and then gone. */
   const [caption, setCaption] = useState('');
@@ -387,6 +392,7 @@ export function Talk({ memo, feed, setSink, onProfile, onSummary }: {
       <header className="tk-top">
         <span className="tk-date">{dateL(todayHi())} · {lang === 'en' ? WORKER.centreEn : WORKER.centreHi}</span>
         <span className="tk-topr">
+          {canCall && <button className="tk-new press" onClick={() => { newToken(); hush(); setCalling(true); }} aria-label={t('दर्ज को कॉल')}><Icon name="call" size={17} weight={2.4} />{t('कॉल')}</button>}
           {!quietDay && <button className="tk-new press" onClick={freshChat} aria-label={t('नई बातचीत')}><Icon name="plus" size={18} weight={2.6} />{t('नई')}</button>}
           <button className="press" onClick={onProfile} aria-label={t('सेटिंग')}><WorkerFace size={38} /></button>
         </span>
@@ -473,6 +479,8 @@ export function Talk({ memo, feed, setSink, onProfile, onSummary }: {
           <button className={'tk-side press' + (typing ? ' on' : '')} onClick={() => setTyping(!typing)} aria-label={t('लिखकर बताइए')} aria-pressed={typing}><Icon name="keyboard" size={22} weight={2} /></button>
         </div>
       </div>
+
+      {calling && <CallDarz onClose={() => setCalling(false)} />}
 
       {sheet && <Register onClose={() => setSheet(false)} onProfile={onProfile} onSummary={onSummary}
         onPick={(id) => { setSheet(false); local(startFor(id, stRef.current, lang)); }} />}
