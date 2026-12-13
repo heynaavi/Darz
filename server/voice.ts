@@ -39,7 +39,14 @@ export const voice = {
   /** One line as MP3, or null (off, refused, too many, slow). Never throws. */
   async speak(text: string, lang: string, slow: boolean): Promise<Uint8Array | null> {
     if (!voice.on || !VOICES[lang] || !text.trim() || !allow()) return null;
-    client ??= new PollyClient({ region: REGION });
+    // Keys given directly when they are set: on Vercel the SDK's own credential lookup is not bundled and fails.
+    // With a profile only (this Mac), the SDK finds it as usual.
+    client ??= new PollyClient({
+      region: REGION,
+      ...(env.AWS_ACCESS_KEY_ID && env.AWS_SECRET_ACCESS_KEY
+        ? { credentials: { accessKeyId: env.AWS_ACCESS_KEY_ID, secretAccessKey: env.AWS_SECRET_ACCESS_KEY, ...(env.AWS_SESSION_TOKEN ? { sessionToken: env.AWS_SESSION_TOKEN } : {}) } }
+        : {}),
+    });
     const ssml = `<speak><prosody rate="${slow ? '90%' : '100%'}">${esc(text.slice(0, 600))}</prosody></speak>`;
     try {
       const out = await client.send(new SynthesizeSpeechCommand({
@@ -51,7 +58,7 @@ export const voice = {
       const err = e as { name?: string; message?: string };
       lastKind = err.name || 'error';
       lastError = `${lastKind}: ${(err.message || '').slice(0, 160)}`;
-      if (err.name === 'AccessDeniedException' || err.name === 'UnrecognizedClientException' || err.name === 'CredentialsProviderError') refused = true;
+      if (err.name === 'AccessDeniedException' || err.name === 'UnrecognizedClientException') refused = true;
       console.error('voice:', lastError);
       return null;
     }

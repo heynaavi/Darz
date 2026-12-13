@@ -170,7 +170,14 @@ var voice = {
 	/** One line as MP3, or null (off, refused, too many, slow). Never throws. */
 	async speak(text, lang, slow) {
 		if (!voice.on || !VOICES[lang] || !text.trim() || !allow()) return null;
-		client ??= new PollyClient({ region: REGION });
+		client ??= new PollyClient({
+			region: REGION,
+			...env.AWS_ACCESS_KEY_ID && env.AWS_SECRET_ACCESS_KEY ? { credentials: {
+				accessKeyId: env.AWS_ACCESS_KEY_ID,
+				secretAccessKey: env.AWS_SECRET_ACCESS_KEY,
+				...env.AWS_SESSION_TOKEN ? { sessionToken: env.AWS_SESSION_TOKEN } : {}
+			} } : {}
+		});
 		const ssml = `<speak><prosody rate="${slow ? "90%" : "100%"}">${esc(text.slice(0, 600))}</prosody></speak>`;
 		try {
 			const out = await client.send(new SynthesizeSpeechCommand({
@@ -187,7 +194,7 @@ var voice = {
 			const err = e;
 			lastKind = err.name || "error";
 			lastError = `${lastKind}: ${(err.message || "").slice(0, 160)}`;
-			if (err.name === "AccessDeniedException" || err.name === "UnrecognizedClientException" || err.name === "CredentialsProviderError") refused = true;
+			if (err.name === "AccessDeniedException" || err.name === "UnrecognizedClientException") refused = true;
 			console.error("voice:", lastError);
 			return null;
 		}
