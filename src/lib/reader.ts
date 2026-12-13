@@ -152,7 +152,8 @@ export function canonical(r: Reading, view: View, roster: Child[] = ROSTER, hear
   // marking a referral as done stays with words the rules know.
   if (view.name === 'result' && !['visit', 'done', 'next'].includes(r.intent)) return null;
   switch (r.intent) {
-    case 'yes': return view.name === 'confirm' ? 'haan' : null;
+    // A yes means something only where Darz asked a yes-or-no: the read-back, and "shall I keep the number I heard?".
+    case 'yes': return view.name === 'confirm' || view.name === 'check' ? 'haan' : null;
     case 'no': return r.wrong_field ? `nahi, ${r.wrong_field === 'weight' ? 'vajan' : 'lambai'}` : 'nahi';
     case 'cancel': return 'cancel';
     case 'done': return 'bas';

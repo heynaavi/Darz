@@ -2077,7 +2077,7 @@ function canonical(r, view, roster = ROSTER, heard = "") {
 		"next"
 	].includes(r.intent)) return null;
 	switch (r.intent) {
-		case "yes": return view.name === "confirm" ? "haan" : null;
+		case "yes": return view.name === "confirm" || view.name === "check" ? "haan" : null;
 		case "no": return r.wrong_field ? `nahi, ${r.wrong_field === "weight" ? "vajan" : "lambai"}` : "nahi";
 		case "cancel": return "cancel";
 		case "done": return "bas";

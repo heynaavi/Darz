@@ -41,3 +41,13 @@ describe('"how many are left?"', () => {
     expect(progressLine('en', { ...day, done: day.done })).toMatch(/left/);
   });
 });
+
+import { canonical } from './reader';
+describe("Claude's yes at the check", () => {
+  it('becomes "haan", which keeps the number', () => {
+    const view = { name: 'check' as const, field: 'weight' as const, draft: at() };
+    const said = canonical({ working: '', intent: 'yes', child: null, weight_kg: null, height_cm: null, wrong_field: null } as never, view);
+    expect(said).toBe('haan');
+    expect(kept(onCheck('weight', said!, at()))).toBe(true);
+  });
+});
