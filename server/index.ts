@@ -236,6 +236,11 @@ const server = createServer(async (req, res) => {
       return send(res, 200, JSON.stringify(out));
     }
     // A spoken line in the natural voice, for the app. 204 when it is off: the app then uses the phone's own voice.
+    if (path === '/api/diag' && req.method === 'POST') {
+      const body = await readBody(req);
+      console.log(`diag: ${body.slice(0, 3000)}`);
+      res.writeHead(204); return res.end();
+    }
     if (path === '/api/speak' && req.method === 'POST') {
       let body: { text?: string; lang?: string; slow?: boolean };
       try { body = JSON.parse(await readBody(req)); } catch { return send(res, 400, JSON.stringify({ error: 'bad json' })); }

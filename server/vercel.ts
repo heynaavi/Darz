@@ -73,6 +73,16 @@ export async function read(req: Req, res: ServerResponse) {
   json(res, 200, { text: reading ? canonical(reading, view, roster, text) : null });
 }
 
+/** A trace of how the app tried to speak one line, from a phone, written to the log for debugging sound. No personal data. */
+export async function diag(req: Req, res: ServerResponse) {
+  if (req.method !== 'POST') return json(res, 405, { error: 'POST only' });
+  let body: Record<string, unknown>;
+  try { body = await bodyOf(req); } catch { return json(res, 400, { error: 'bad json' }); }
+  console.log(`diag: ${JSON.stringify(body).slice(0, 3000)}`);
+  res.statusCode = 204;
+  res.end();
+}
+
 /** One spoken line as MP3 in the natural voice. 204 when it is off, so the app uses the phone's voice. */
 export async function speakLine(req: Req, res: ServerResponse) {
   if (req.method !== 'POST') return json(res, 405, { error: 'POST only' });

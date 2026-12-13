@@ -5970,6 +5970,19 @@ async function read(req, res) {
 	const reading = await reader.read(contextFor(view, text, String(body.last || "").slice(0, 300), roster, strings(body.guesses, 4), strings(body.notes, 6)));
 	json(res, 200, { text: reading ? canonical(reading, view, roster, text) : null });
 }
+/** A trace of how the app tried to speak one line, from a phone, written to the log for debugging sound. No personal data. */
+async function diag(req, res) {
+	if (req.method !== "POST") return json(res, 405, { error: "POST only" });
+	let body;
+	try {
+		body = await bodyOf(req);
+	} catch {
+		return json(res, 400, { error: "bad json" });
+	}
+	console.log(`diag: ${JSON.stringify(body).slice(0, 3e3)}`);
+	res.statusCode = 204;
+	res.end();
+}
 /** One spoken line as MP3 in the natural voice. 204 when it is off, so the app uses the phone's voice. */
 async function speakLine(req, res) {
 	if (req.method !== "POST") return json(res, 405, { error: "POST only" });
@@ -6039,4 +6052,4 @@ async function agentTurn(req, res) {
 	if (!text.trim() || !snap) return json(res, 400, { error: "text and state are needed" });
 	json(res, 200, { reply: await runAgent(text, snap, strings(body.guesses, 4)) });
 }
-export { agentTurn, health, hearClip, listChildren, read, speakLine, status };
+export { agentTurn, diag, health, hearClip, listChildren, read, speakLine, status };

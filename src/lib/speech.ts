@@ -204,6 +204,7 @@ function listenCloud(onInterim: (t: string) => void, onSound?: (on: boolean) => 
       stream?.getTracks().forEach((t) => t.stop());
       // Back to the loudspeaker for Darz's answer.
       session('playback');
+      lastMic = `mic closed ${Date.now()}`;
       onSound?.(false);
       if (currentRec === handle) currentRec = null;
     };
@@ -465,13 +466,17 @@ async function play(c: Clip, words: string[], onWord?: OnWord): Promise<string> 
   session('playback');
   const ac = out();
   if (ac && c.buf) {
-    if (ac.state !== 'running') { try { await Promise.race([ac.resume(), pause(500)]); } catch { /* try the element */ } }
+    if (ac.state !== 'running') { tr(`resume from ${ac.state}`); try { await Promise.race([ac.resume(), pause(500)]); } catch { /* try the element */ } }
+    tr(`context ${ac.state} t=${ac.currentTime.toFixed(2)} ${sound()}`);
     if (ac.state === 'running') {
       const r = await viaContext(ac, c.buf, c.marks, words, onWord);
+      tr(`context -> ${r}`);
       if (r !== 'stalled') return r;
     }
   }
-  return viaElement(c, words, onWord);
+  const r = await viaElement(c, words, onWord);
+  tr(`element -> ${r}`);
+  return r;
 }
 
 function viaContext(ac: AudioContext, buf: AudioBuffer, marks: number[], words: string[], onWord?: OnWord): Promise<string> {
@@ -504,7 +509,7 @@ function viaContext(ac: AudioContext, buf: AudioBuffer, marks: number[], words: 
     unfollow = follow(words, times, () => (ac.currentTime - t0) * 1000, onWord);
     // If the context's clock has not moved after 0.8 s, it is not really playing.
     const at = ac.currentTime;
-    timers.push(window.setTimeout(() => { if (ac.currentTime - at < 0.2 || ac.state !== 'running') end('stalled'); }, 800));
+    timers.push(window.setTimeout(() => { tr(`context check t+${(ac.currentTime - at).toFixed(2)} ${ac.state}`); if (ac.currentTime - at < 0.2 || ac.state !== 'running') end('stalled'); }, 800));
     // And it never runs past the line's length.
     timers.push(window.setTimeout(() => end('ok'), buf.duration * 1000 + 2000));
   });
@@ -534,6 +539,7 @@ function viaElement(c: Clip, words: string[], onWord?: OnWord): Promise<string> 
     a.onended = () => end('ok');
     a.onerror = () => end('error');
     a.onplaying = () => {
+      tr(`element playing vol=${a.volume} muted=${a.muted}`);
       playedVia = 'element';
       unfollow();
       const ms = (a.duration && Number.isFinite(a.duration) ? a.duration : 4) * 1000;
@@ -543,13 +549,14 @@ function viaElement(c: Clip, words: string[], onWord?: OnWord): Promise<string> 
     // Not started within 2.5 s: it is not going to.
     timers.push(window.setTimeout(() => { if (a.paused || a.currentTime === 0) end('stalled'); }, 2500));
     a.src = url;
-    a.play().catch((e) => end((e as Error)?.name === 'NotAllowedError' ? 'blocked' : 'error'));
+    a.play().then(() => tr('element play() ok')).catch((e) => { tr(`element play() ${(e as Error)?.name}`); end((e as Error)?.name === 'NotAllowedError' ? 'blocked' : 'error'); });
   });
 }
 // Phones only let a page play sound after a tap, and an iPhone keeps its own voice silent unless it first spoke
 // inside a tap. Every tap (while nothing is playing) keeps all three awake: the audio context, the element, the phone's voice.
 let warmed = false;
 export function unlockSound() {
+  lastTap = Date.now();
   try {
     session('playback');
     audio();
@@ -580,6 +587,26 @@ if (typeof window !== 'undefined') {
   window.addEventListener('keydown', unlockSound, { capture: true });
 }
 
+/**
+ * A trace of how one line was spoken, step by step, sent to the server's log when the line is over. It holds no
+ * words she said, only what the phone's sound did, so a silent iPhone can be understood from the log.
+ */
+let trace: string[] | null = null;
+let lastMic = '';
+let lastTap = 0;
+let traceT0 = 0;
+const tr = (s: string) => { if (trace && trace.length < 60) trace.push(`${Date.now() - traceT0} ${s}`); };
+const sound = () => {
+  const sess = (navigator as any).audioSession?.type ?? '-';
+  return `session=${sess} out=${outCtx?.state ?? 'none'} mic=${ctx?.state ?? 'none'} vis=${document.visibilityState}`;
+};
+function sendTrace(end: string) {
+  if (!trace) return;
+  const body = JSON.stringify({ ua: navigator.userAgent.slice(0, 160), lang: speechLang, cloud, end, steps: trace });
+  trace = null;
+  try { if (!navigator.sendBeacon?.('/api/diag', new Blob([body], { type: 'application/json' }))) void fetch('/api/diag', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }); } catch { /* never in her way */ }
+}
+
 /** Which voice said the last line, and why not the natural one, for the evaluator panel and the screen. */
 export interface SpeakReport { how: 'natural' | 'phone' | 'none'; why?: string; ms: number; via?: 'context' | 'element' }
 const told = (r: SpeakReport) => { try { window.dispatchEvent(new CustomEvent('darz:speak', { detail: r })); } catch { /* no window */ } };
@@ -588,22 +615,29 @@ const told = (r: SpeakReport) => { try { window.dispatchEvent(new CustomEvent('d
 export async function speak(text: string, onWord?: OnWord): Promise<void> {
   if (!text) return;
   const t0 = Date.now();
+  trace = [];
+  traceT0 = t0;
+  tr(`start useCloud=${useCloud()} ${sound()} ${lastMic ? `${lastMic.replace(/\d+$/, (m) => String(Date.now() - Number(m)))}ms ago` : 'no mic yet'} tap=${lastTap ? Date.now() - lastTap : -1}ms`);
   const words = wordsOf(text);
   let why = cloud ? (CLOUD_LANGS.includes(speechLang) ? 'chosen' : 'language') : 'server-off';
   if (useCloud()) {
     const at = token;
     const c = await clip(speechLang === 'en' ? text : forVoice(text));
-    if (at !== token) return;
+    if (at !== token) { sendTrace('cut-while-fetching'); return; }
+    tr(c ? `clip bytes=${c.bytes.byteLength} decoded=${!!c.buf} marks=${c.marks.length} ${sound()}` : 'clip failed');
     if (c) {
       const waited = Date.now() - t0;
       const r = await play(c, words, onWord);
-      if (r === 'ok') { told({ how: 'natural', ms: waited, via: playedVia }); return; }
-      if (r === 'stopped') return;
+      if (r === 'ok') { told({ how: 'natural', ms: waited, via: playedVia }); sendTrace(`natural-${playedVia}`); return; }
+      if (r === 'stopped') { sendTrace('stopped'); return; }
       why = 'play-' + r;
     } else why = 'fetch-failed';
   }
   const before = Date.now() - t0;
+  tr(`device voice, because ${why}; voices=${canSpeak() ? window.speechSynthesis.getVoices().length : 0}`);
   const ok = await speakOnDevice(text, words, onWord);
+  tr(`device ${ok}`);
+  sendTrace(`device-${ok}`);
   if (ok !== 'stopped') told({ how: ok === 'ok' ? 'phone' : 'none', why, ms: before });
 }
 
