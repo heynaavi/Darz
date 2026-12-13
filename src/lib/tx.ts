@@ -146,6 +146,7 @@ const D: Record<string, [mr: string, en: string]> = {
   'बच्चे तौले गए': ['बाळांचं वजन झालं', 'children weighed'],
   'बच्चों का रिकॉर्ड': ['बाळांच्या नोंदी', "children's records"],
   'ग्राम': ['ग्रॅम', 'g'],
+  'आवाज़': ['आवाज', 'Voice'],
   'आज के सभी रिकॉर्ड मिटा दें?': ['आजच्या सगळ्या नोंदी पुसायच्या?', "Clear all of today's records?"],
 };
 

@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ROSTER, WORKER } from '../data/roster';
 import { store, useStore, todays } from '../lib/store';
 import { LANGS, T } from '../lib/lang';
 import { ZONES } from '../lib/zones';
-import { speak, cancelVoice, newToken, canListen, hasHindiVoice, setSlow, setSpeechLang } from '../lib/speech';
+import { speak, cancelVoice, newToken, canListen, hasHindiVoice, setSlow, setSpeechLang, setVoiceChoice, voicesFor, voiceFor, onVoices } from '../lib/speech';
 import { Icon, WorkerFace, useScreenIn } from '../ui/bits';
 import { t } from '../lib/tx';
 import { useInstall } from '../lib/app';
@@ -14,6 +14,10 @@ export function Profile({ onBack }: { onBack(): void }) {
   const recs = todays(s);
   const n = (z: string) => recs.filter((r) => r.zone === z).length;
   const [checked, setChecked] = useState(false);
+  // The device's voices for the chosen language, best first. The list arrives late in Chrome, so listen for it.
+  const [, voicesCame] = useState(0);
+  useEffect(() => onVoices(() => voicesCame((n) => n + 1)), []);
+  const voiceList = voicesFor(s.lang);
   const say = (t: string) => { cancelVoice(); newToken(); return speak(t); };
   const app = useInstall();
 
@@ -53,6 +57,15 @@ export function Profile({ onBack }: { onBack(): void }) {
                   onClick={() => { store.setLang(l.id); setSpeechLang(l.id); say(T[l.id].voiceCheck(l.id === 'en' ? WORKER.callEn : WORKER.callHi)); }}>{l.label}</button>
               ))}
             </div>
+            {voiceList.length > 1 && (
+              <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 15, fontWeight: 600 }}>
+                <span className="muted">{t('आवाज़')}</span>
+                <select value={voiceFor(s.lang)?.name ?? ''} style={{ flex: 1, minHeight: 44, borderRadius: 12, border: '1px solid var(--line, #E3DED3)', background: '#fff', padding: '0 10px', fontSize: 15, fontFamily: 'inherit' }}
+                  onChange={(e) => { const voice = { ...s.voice, [s.lang]: e.target.value }; store.setVoice(s.lang, e.target.value); setVoiceChoice(voice); say(T[s.lang].voiceCheck(s.lang === 'en' ? WORKER.callEn : WORKER.callHi)); }}>
+                  {voiceList.map((v) => <option key={v.name} value={v.name}>{v.name}</option>)}
+                </select>
+              </label>
+            )}
           </div>
           <div className="hr" />
           <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>

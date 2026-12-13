@@ -133,6 +133,33 @@ if (canSpeak()) {
 }
 export const hasHindiVoice = () => voices.some((v) => /^hi([-_]|$)/i.test(v.lang));
 
+// A device often has several voices for one language, and the first one listed is usually the flattest
+// (on a Mac, the small system voice comes before Google's). Rank them so the most natural one speaks.
+const QUALITY: [RegExp, number][] = [[/natural|neural|online/i, 5], [/google/i, 4], [/siri|premium/i, 3], [/enhanced/i, 2]];
+const quality = (v: SpeechSynthesisVoice) => QUALITY.find(([re]) => re.test(v.name))?.[1] ?? (v.localService ? 0 : 1);
+const HOME: Record<Lang, RegExp[]> = { hi: [/^hi([-_]|$)/i], mr: [/^mr([-_]|$)/i, /^hi([-_]|$)/i], en: [/^en[-_]IN$/i, /^en([-_]|$)/i] };
+/** The voices this device has for a language, best first. Marathi falls back to Hindi voices (same script), English to any English. */
+export function voicesFor(l: Lang): SpeechSynthesisVoice[] {
+  for (const re of HOME[l]) {
+    const found = voices.filter((v) => re.test(v.lang));
+    if (found.length) return found.map((v, i) => ({ v, i })).sort((a, b) => quality(b.v) - quality(a.v) || a.i - b.i).map((x) => x.v);
+  }
+  return [];
+}
+let chosen: Partial<Record<Lang, string>> = {};
+/** The voice she picked by name for each language, if any. */
+export const setVoiceChoice = (c: Partial<Record<Lang, string>> | undefined) => { chosen = c || {}; };
+export function voiceFor(l: Lang): SpeechSynthesisVoice | undefined {
+  const all = voicesFor(l);
+  return all.find((v) => v.name === chosen[l]) ?? all[0];
+}
+/** Calls back when the device's list of voices arrives or changes (it loads late in Chrome). */
+export function onVoices(fn: () => void): () => void {
+  if (!canSpeak() || !window.speechSynthesis.addEventListener) return () => {};
+  window.speechSynthesis.addEventListener('voiceschanged', fn);
+  return () => window.speechSynthesis.removeEventListener('voiceschanged', fn);
+}
+
 let speechLang: Lang = 'hi';
 /** The language to listen for and to speak in. */
 export const setSpeechLang = (l: Lang) => { speechLang = l; };
@@ -157,13 +184,11 @@ export function speak(text: string): Promise<void> {
   return new Promise((resolve) => {
     const u = new SpeechSynthesisUtterance(speechLang === 'en' ? text : forVoice(text));
     u.lang = localeOf(speechLang);
-    // The phone's own voice for that language. Marathi falls back to the Hindi voice, which reads the same script.
-    const has = (re: RegExp) => voices.find((x) => re.test(x.lang));
-    const v = speechLang === 'en' ? has(/^en[-_]IN$/i) ?? has(/^en([-_]|$)/i)
-      : speechLang === 'mr' ? has(/^mr([-_]|$)/i) ?? has(/^hi([-_]|$)/i)
-      : has(/^hi([-_]|$)/i);
+    // The most natural voice the device has for that language, or the one she picked.
+    const v = voiceFor(speechLang);
     if (v) { u.voice = v; if (speechLang === 'mr' && /^hi/i.test(v.lang)) u.lang = 'hi-IN'; }
-    u.rate = slow ? 0.8 : 0.95;
+    // A touch under normal speed by default; "slow" is for a noisy room, not a crawl.
+    u.rate = slow ? 0.88 : 1;
     let finished = false;
     const end = () => { if (!finished) { finished = true; window.clearTimeout(guard); resolve(); } };
     // Some browsers never fire "end"; do not let a missing event freeze the flow.

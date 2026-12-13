@@ -20,10 +20,10 @@ export interface Rec {
   via?: 'app' | 'phone';
 }
 
-interface State { records: Rec[]; slow: boolean; lang: Lang }
+interface State { records: Rec[]; slow: boolean; lang: Lang; voice: Partial<Record<Lang, string>> }
 
 const KEY = 'darz.v1';
-const empty: State = { records: [], slow: true, lang: 'hi' };
+const empty: State = { records: [], slow: true, lang: 'hi', voice: {} };
 
 function read(): State {
   try {
@@ -72,7 +72,9 @@ export const store = {
   setSlow(slow: boolean) { state = { ...state, slow }; emit(); },
   /** The language Darz speaks and listens in. */
   setLang(lang: Lang) { if (lang !== state.lang) { state = { ...state, lang }; emit(); } },
-  reset() { state = { ...empty, slow: state.slow, lang: state.lang }; emit(); },
+  /** The voice she picked for a language, by the name the device gives it. */
+  setVoice(lang: Lang, name: string) { state = { ...state, voice: { ...state.voice, [lang]: name } }; emit(); },
+  reset() { state = { ...empty, slow: state.slow, lang: state.lang, voice: state.voice }; emit(); },
 };
 
 export const useStore = () => useSyncExternalStore(store.subscribe, store.get);

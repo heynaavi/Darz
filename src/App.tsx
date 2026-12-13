@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { nextView, onVisit, onField, onCheck, onWhich, onCorrect, makeRecord, GIVE_UP_FIELD } from './lib/flow';
 import { store, today, useStore } from './lib/store';
-import { cancelVoice, setSlow, setSpeechLang, beep } from './lib/speech';
+import { cancelVoice, setSlow, setSpeechLang, beep, setVoiceChoice } from './lib/speech';
 import { T, firstIn, wantsLang } from './lib/lang';
 import { childById } from './data/roster';
 import { emptyDraft, type Draft, type Field, type Sink, type View } from './types';
@@ -26,6 +26,7 @@ export default function App() {
   useEffect(() => { setSlow(s.slow); }, [s.slow]);
   // Set while rendering, not in an effect: the screen below speaks in its own first effect.
   setSpeechLang(s.lang);
+  setVoiceChoice(s.voice);
 
   const gen = useRef(0);
   const go = (v: View) => { cancelVoice(); sink.current = null; gen.current++; setView(v); setN((x) => x + 1); };

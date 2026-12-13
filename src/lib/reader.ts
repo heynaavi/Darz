@@ -29,7 +29,10 @@ export interface ReadContext {
   darz_asked: string;
   waiting_for: string;
   current_child: string | null;
-  children: { id: string; name: string; name_hindi: string; age_months: number }[];
+  /** Numbers already taken for this child in this visit, if any. */
+  so_far: { weight_kg?: number; height_cm?: number } | null;
+  /** Her list, with last month's numbers: what a reading can be weighed against. */
+  children: { id: string; name: string; name_hindi: string; age_months: number; last_weight_kg: number; last_height_cm: number }[];
 }
 
 /** A greeting, or "what do I say?". Answered with an example, never counted as a wrong name. */
@@ -122,7 +125,8 @@ export function contextFor(view: View, heard: string, lastLine: string, roster: 
     darz_asked: lastLine,
     waiting_for: (WAITING[stage] || WAITING.visit) + (view.name === 'check' ? ` (${view.field})` : ''),
     current_child: draft?.childId ?? null,
-    children: pool.map((c) => ({ id: c.id, name: c.nameEn, name_hindi: c.nameHi, age_months: c.ageMonths })),
+    so_far: draft && (draft.weight !== undefined || draft.height !== undefined) ? { weight_kg: draft.weight, height_cm: draft.height } : null,
+    children: pool.map((c) => ({ id: c.id, name: c.nameEn, name_hindi: c.nameHi, age_months: c.ageMonths, last_weight_kg: c.last.weight, last_height_cm: c.last.height })),
   };
 }
 
