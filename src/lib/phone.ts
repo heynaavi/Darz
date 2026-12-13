@@ -19,8 +19,13 @@ let online = false;
 let still = false;
 const subs = new Set<() => void>();
 let timer: ReturnType<typeof setTimeout> | undefined;
+let started = false;
+let busy = false;
 
 async function poll() {
+  // One check at a time, so there is only ever one loop.
+  if (busy) return;
+  busy = true;
   let wait = 2000;
   try {
     const r = await fetch('/api/state', { cache: 'no-store' });
@@ -36,16 +41,33 @@ async function poll() {
     still = !!s.still;
     if (still) wait = 60000;
   } catch {
+    // One failed check (a weak signal) does not turn the natural voice off: each clip falls back on its own if it fails.
     calls = [];
-    setCloudVoice(false);
-    setCloudEars(false);
     online = false;
     still = false;
     reader = undefined;
     wait = 30000;
   }
+  busy = false;
   subs.forEach((f) => f());
+  if (timer) clearTimeout(timer);
   timer = setTimeout(poll, document.visibilityState === 'visible' ? wait : 15000);
+}
+
+/**
+ * Starts asking the server what it can do (natural voice, Deepgram, the reader) as soon as the app loads.
+ * It used to start only with the evaluator panel, which phones never show, so phones used their own voice.
+ */
+export function startPhoneLine() {
+  if (started) return;
+  started = true;
+  void poll();
+  // Back in the app after the phone was locked or the tab hidden: ask again at once.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    if (timer) clearTimeout(timer);
+    void poll();
+  });
 }
 
 export function usePhoneLine() {
@@ -53,7 +75,7 @@ export function usePhoneLine() {
   useEffect(() => {
     const f = () => tick((x) => x + 1);
     subs.add(f);
-    if (!timer) poll();
+    startPhoneLine();
     return () => { subs.delete(f); };
   }, []);
   return { calls, online, reader, still };
