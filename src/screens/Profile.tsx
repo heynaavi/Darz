@@ -9,7 +9,7 @@ import { Icon, WorkerFace, useScreenIn } from '../ui/bits';
 import { t } from '../lib/tx';
 import { useInstall } from '../lib/app';
 
-export function Profile({ onBack }: { onBack(): void }) {
+export function Profile({ onBack, onChildren }: { onBack(): void; onChildren(): void }) {
   const ref = useScreenIn<HTMLDivElement>();
   const s = useStore();
   const recs = todays(s);
@@ -67,6 +67,18 @@ export function Profile({ onBack }: { onBack(): void }) {
             {(['green', 'yellow', 'red'] as const).map((z) => <span key={z} style={{ display: 'flex', alignItems: 'center', gap: 6 }}><i className="dot" style={{ background: ZONES[z].solid }} />{n(z)} {t(ZONES[z].label)}</span>)}
           </span>
         </div>
+
+        <button className="card press" data-in onClick={() => { cancelVoice(); onChildren(); }}
+          style={{ margin: '16px 22px 0', width: 'calc(100% - 44px)', padding: '14px 16px', display: 'flex', alignItems: 'center', gap: 12, textAlign: 'left' }}>
+          <span className="iconbub" aria-hidden="true"><Icon name="plus" size={22} color="var(--brand)" weight={2.4} /></span>
+          <span style={{ flex: 1 }}>
+            <span style={{ display: 'block', fontSize: 16.5, fontWeight: 700 }}>{t('बच्चे जोड़ें')}</span>
+            <span className="sub" style={{ display: 'block' }}>
+              {(s.added || []).length ? `${(s.added || []).length} ${t('आपके जोड़े हुए')} · ` : ''}{t('एक साथ कई, बोलकर या लिखकर')}
+            </span>
+          </span>
+          <Icon name="arrow" size={20} color="var(--ink3)" weight={2} />
+        </button>
 
         <div className="card" data-in style={{ margin: '16px 22px 0' }}>
           <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>

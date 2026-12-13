@@ -55,7 +55,8 @@ export function WhichChild({ draft, onPick, onText, onCancel, setSink }: {
   const ref = useScreenIn<HTMLDivElement>();
   const kids = (draft.candidates || []).map(childById);
   const first = kids[0].nameHi.split(' ')[0];
-  const tag = (months: number, sex: 'F' | 'M', spoken: boolean) => {
+  const tag = (months: number | undefined, sex: 'F' | 'M', spoken: boolean) => {
+    if (months === undefined) return sex === 'F' ? 'लड़की' : 'लड़का';
     const y = Math.floor(months / 12);
     const n = y ? y : months;
     return `${spoken ? HI_NUM[n] : n} ${y ? 'साल' : 'महीने'} ${sex === 'F' ? 'वाली' : 'वाला'}`;

@@ -2,6 +2,7 @@
 import { useSyncExternalStore } from 'react';
 import type { Zone } from './growth';
 import { isLang, type Lang } from './lang';
+import { setAdded, type Child } from '../data/roster';
 
 export interface Rec {
   childId: string;
@@ -30,6 +31,8 @@ interface State {
   /** Children she said did not come, by day. */
   away: { childId: string; date: string }[];
   pending?: Pending;
+  /** Children she added herself, by voice or by typing, from Settings. */
+  added?: Child[];
 }
 
 const KEY = 'darz.v1';
@@ -44,6 +47,7 @@ function read(): State {
 }
 
 let state: State = read();
+setAdded(state.added || []);
 const subs = new Set<() => void>();
 const emit = () => {
   try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* storage full or blocked */ }
@@ -57,6 +61,20 @@ export const today = () => {
 
 export const store = {
   get: () => state,
+  /** Children she added. A name already on the list (same Hindi or English name) is not added twice. */
+  addChildren(list: Child[]): number {
+    const have = new Set([...(state.added || [])].flatMap((c) => [c.nameHi, c.nameEn.toLowerCase()]));
+    const fresh = list.filter((c) => !have.has(c.nameHi) && !have.has(c.nameEn.toLowerCase()));
+    state = { ...state, added: [...(state.added || []), ...fresh.map((c) => ({ ...c, added: true }))] };
+    setAdded(state.added!);
+    emit();
+    return fresh.length;
+  },
+  removeChild(id: string) {
+    state = { ...state, added: (state.added || []).filter((c) => c.id !== id) };
+    setAdded(state.added!);
+    emit();
+  },
   subscribe: (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; },
   save(rec: Rec) {
     state = {

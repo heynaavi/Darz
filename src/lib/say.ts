@@ -31,7 +31,8 @@ export function whichLine(d: Draft, l: Lang = 'hi'): string {
 
 export function checkLine(d: Draft, f: Field, l: Lang = 'hi'): string {
   const child = childById(d.childId!);
-  return T[l].check(f, sayValue(l, f, child.last[f]), sayValue(l, f, d[f]!));
+  const last = child.last[f];
+  return last === undefined ? T[l].checkNew(f, sayValue(l, f, d[f]!)) : T[l].check(f, sayValue(l, f, last), sayValue(l, f, d[f]!));
 }
 
 /** The read-back. Nothing is saved before she says yes to this. */
@@ -43,6 +44,7 @@ export function readBack(d: Draft, alreadyToday = false, l: Lang = 'hi'): string
 
 /** Weight not gained since last month is the warning sign workers are trained to catch, even in the green zone. */
 export function gainLine(child: Child, kg: number, l: Lang = 'hi'): string {
+  if (child.last.weight === undefined) return '';
   const g = Math.round((kg - child.last.weight) * 1000);
   if (g > 0) return '';
   if (g === 0) return T[l].gainNone;

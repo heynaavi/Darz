@@ -162,4 +162,4 @@ export function makeRecord(d: Draft, date: string, at: number, via?: Rec['via'])
 }
 
 /** Change since last month, in grams. Zero or less is the warning sign workers are trained to watch for. */
-export const gainGrams = (child: Child, kg: number) => Math.round((kg - child.last.weight) * 1000);
+export const gainGrams = (child: Child, kg: number) => (child.last.weight === undefined ? undefined : Math.round((kg - child.last.weight) * 1000));

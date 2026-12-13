@@ -59,6 +59,29 @@ Rules that matter more than being helpful:
 
 Fill "working" first, briefly: the language you think it is, then each number word she used with its value, one by one (for example: Tamil; onbadhu = 9; irunooru = 200 (grams); enbadhu = 80). Compound words count as one number: work out tens and units separately. If you do not know a number word for certain, write "unknown" for it and leave that field null. A missing number is fine, because Darz will ask her for it. A wrong number is not.`;
 
+// A list of children, said or typed at once, for the "add children" screen in Settings.
+const ListSchema = z.object({
+  children: z.array(z.object({
+    name_hindi: z.string(),
+    name_english: z.string(),
+    sex: z.enum(['F', 'M']).nullable(),
+    sex_guessed: z.boolean(),
+    age_months: z.number().nullable(),
+    weight_kg: z.number().nullable(),
+    height_cm: z.number().nullable(),
+  })),
+});
+export type ListedChild = z.infer<typeof ListSchema>['children'][number];
+
+const LIST_SYSTEM = `An anganwadi worker in India is adding the children of her centre to Darz, a voice tool for monthly weight and height. She has said or typed a list in one go. It may hold only names, or names with each child's age, sex, weight and height. The text may come from a speech recogniser, so words may be misheard or run together; she may use Hindi, Marathi, English or a mix, in any script.
+
+Return every child she listed, in her order, once each:
+- name_hindi: the name in Devanagari; name_english: the same name in plain Roman letters (Pinky Devi, Ravi Kumar). Keep a surname with its first name; never merge two children or split one. Leave out words that are not names: "aur", "and", "agla", "next", counting words ("pehla", "doosra"), "naam", fillers.
+- sex: from her words ("ladka", "ladki", "beta", "beti", "boy", "girl", "-wali", "-wala"), with sex_guessed false. If she did not say, judge from the name when it is clearly a boy's or a girl's name in India, with sex_guessed true. If you cannot tell, null.
+- age_months: only if she said an age. "dhai saal" 30, "dedh saal" 18, "do saal teen mahine" 27, "aath mahine" 8, "saal bhar" 12.
+- weight_kg and height_cm: only if she said them, converted exactly ("saade nau kilo" 9.5, "nau kilo do sau gram" 9.2, "chaurasi" 84). Read sound-alike number words by sound ("chaurasiya" is chaurasi = 84, "centre" is centimetre).
+Never guess a number. A child under six weighs about 2 to 30 kg and measures about 45 to 125 cm; a number outside that is a mishearing, so leave it null.`;
+
 type Client = Pick<Anthropic, 'messages'>;
 let client: Client | null | undefined;
 let lastError = '';
@@ -98,6 +121,27 @@ export const reader = {
   model: provider ? MODEL : null,
   /** Why the last call failed, for the status line in the evaluator panel. Empty when the last call worked. */
   error: () => lastError,
+
+  /** The children in a list she said or typed, or null when it is off or failing. Never throws. */
+  async children(text: string): Promise<ListedChild[] | null> {
+    const c = await getClient();
+    if (!c) return null;
+    try {
+      const res = await c.messages.parse({
+        model: MODEL,
+        max_tokens: 6000,
+        system: LIST_SYSTEM,
+        messages: [{ role: 'user', content: text }],
+        output_config: { ...(TAKES_EFFORT ? { effort: 'low' as const } : {}), format: zodOutputFormat(ListSchema) },
+      }, { timeout: 25000, maxRetries: 0 });
+      if (res.stop_reason !== 'end_turn' || !res.parsed_output) return null;
+      return res.parsed_output.children.slice(0, 60);
+    } catch (e) {
+      lastError = (e as Error).message;
+      console.error('children list:', lastError);
+      return null;
+    }
+  },
 
   /** Claude's reading of one sentence, or null when it is off, slow, unsure or failing. Never throws. */
   async read(ctx: ReadContext): Promise<Reading | null> {

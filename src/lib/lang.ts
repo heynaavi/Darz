@@ -60,7 +60,8 @@ export function sayHeightIn(l: Lang, cm: number): string {
   return sayIntIn(l, whole) + (d ? ' पॉइंट ' + HI_NUM[d] : '') + ' सेंटीमीटर';
 }
 
-export function sayAgeIn(l: Lang, months: number): string {
+export function sayAgeIn(l: Lang, months: number | undefined): string {
+  if (months === undefined) return '';
   const y = Math.floor(months / 12);
   const m = months % 12;
   const parts: string[] = [];
@@ -84,7 +85,8 @@ export const nameIn = (l: Lang, c: Child) => (l === 'en' ? c.nameEn : c.nameHi);
 export const firstIn = (l: Lang, c: Child) => nameIn(l, c).split(' ')[0];
 
 /** "दो साल वाली": how she tells two children with one name apart. */
-export function ageTagIn(l: Lang, months: number, sex: 'F' | 'M'): string {
+export function ageTagIn(l: Lang, months: number | undefined, sex: 'F' | 'M'): string {
+  if (months === undefined) return l === 'en' ? (sex === 'F' ? 'the girl' : 'the boy') : l === 'mr' ? (sex === 'F' ? 'मुलगी' : 'मुलगा') : (sex === 'F' ? 'लड़की' : 'लड़का');
   const y = Math.floor(months / 12);
   const n = y ? y : months;
   if (l === 'en') return `the ${EN_ONES[n] ?? n}-${y ? 'year' : 'month'}-old`;
@@ -146,6 +148,8 @@ export interface Lines {
   whichSame(count: number, first: string, sex: 'F' | 'M', tags: string[]): string;
   whichOther(names: string[]): string;
   check(f: Field, last: string, now: string): string;
+  /** The same question for a new child, with no last month to compare. */
+  checkNew(f: Field, now: string): string;
   readBack(name: string, age: string, weight: string, height: string, notes: string[], already: boolean): string;
   gainNone: string;
   gainLost(amount: string): string;
@@ -199,8 +203,9 @@ const HI: Lines = {
   whichSame: (count, first, sex, tags) => `इस नाम के ${HI_NUM[count]} बच्चे हैं। ${sex === 'F' ? 'कौन सी' : 'कौन सा'} ${first}? ${tags.join(', या ')}?`,
   whichOther: (names) => `किस बच्चे का रिकॉर्ड है? ${names.join(', या ')}?`,
   check: (f, last, now) => { const w = f === 'weight' ? 'वज़न' : 'लंबाई'; return `पिछले महीने ${w} ${last} था, आज ${now} सुना। यही लिखूँ? नहीं तो सही ${w} बोलिए।`; },
+  checkNew: (f, now) => { const w = f === 'weight' ? 'वज़न' : 'लंबाई'; return `${w} ${now} सुना। यही लिखूँ? नहीं तो सही ${w} बोलिए।`; },
   readBack: (name, age, weight, height, notes, already) => [
-    `${name}, ${age}।`, `वज़न: ${weight}।`, `लंबाई: ${height}।`,
+    `${name}${age ? `, ${age}` : ''}।`, `वज़न: ${weight}।`, `लंबाई: ${height}।`,
     ...(notes.length ? [notes.join('। ') + '।'] : []),
     ...(already ? ['आज का रिकॉर्ड पहले से है, हाँ कहने पर बदल जाएगा।'] : []),
     'ठीक है?',
@@ -264,8 +269,9 @@ const MR: Lines = {
   check: (f, last, now) => (f === 'weight'
     ? `मागच्या महिन्यात वजन ${last} होतं, आज ${now} ऐकलं. हेच लिहू? नाहीतर बरोबर वजन सांगा.`
     : `मागच्या महिन्यात उंची ${last} होती, आज ${now} ऐकली. हेच लिहू? नाहीतर बरोबर उंची सांगा.`),
+  checkNew: (f, now) => (f === 'weight' ? `वजन ${now} ऐकलं. हेच लिहू? नाहीतर बरोबर वजन सांगा.` : `उंची ${now} ऐकली. हीच लिहू? नाहीतर बरोबर उंची सांगा.`),
   readBack: (name, age, weight, height, notes, already) => [
-    `${name}, ${age}.`, `वजन: ${weight}.`, `उंची: ${height}.`,
+    `${name}${age ? `, ${age}` : ''}.`, `वजन: ${weight}.`, `उंची: ${height}.`,
     ...(notes.length ? [notes.join('. ') + '.'] : []),
     ...(already ? ['आजची नोंद आधीच आहे, हो म्हटल्यावर ती बदलेल.'] : []),
     'बरोबर आहे का?',
@@ -327,8 +333,9 @@ const EN: Lines = {
   whichSame: (count, first, _sex, tags) => `There are ${EN_ONES[count] ?? count} children called ${first}. Which ${first}? ${tags.join(', or ')}?`,
   whichOther: (names) => `Which child is this for? ${names.join(', or ')}?`,
   check: (f, last, now) => `Last month the ${f} was ${last}. Today I heard ${now}. Shall I keep it? If not, say the correct ${f}.`,
+  checkNew: (f, now) => `I heard ${now} for the ${f}. Shall I keep it? If not, say the correct ${f}.`,
   readBack: (name, age, weight, height, notes, already) => [
-    `${name}, ${age}.`, `Weight: ${weight}.`, `Height: ${height}.`,
+    `${name}${age ? `, ${age}` : ''}.`, `Weight: ${weight}.`, `Height: ${height}.`,
     ...(notes.length ? [notes.join('. ') + '.'] : []),
     ...(already ? ["Today's record already exists. Saying yes will replace it."] : []),
     'Is that right?',

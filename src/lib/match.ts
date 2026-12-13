@@ -53,10 +53,10 @@ export function matchChild(text: string, roster: Child[], age?: { months?: numbe
 
   const pool = (withSurname.length ? withSurname : hits).map((h) => h.c);
   if (age?.yearsOnly !== undefined) {
-    const y = pool.filter((c) => Math.floor(c.ageMonths / 12) === age.yearsOnly);
+    const y = pool.filter((c) => c.ageMonths !== undefined && Math.floor(c.ageMonths / 12) === age.yearsOnly);
     if (y.length === 1) return { child: y[0], candidates: pool };
   } else if (age?.months !== undefined) {
-    const near = pool.filter((c) => Math.abs(c.ageMonths - age.months!) <= 3);
+    const near = pool.filter((c) => c.ageMonths !== undefined && Math.abs(c.ageMonths - age.months!) <= 3);
     if (near.length === 1) return { child: near[0], candidates: pool };
   }
   return { candidates: pool };
@@ -74,16 +74,16 @@ export function pickCandidate(text: string, candidates: Child[], age?: { months?
   const words = tokenize(text).filter((t) => t.k === 'w') as { k: 'w'; key: string; roman: boolean }[];
   for (const c of candidates) if (w2(words, keysOf(c))) return c;
   if (age?.yearsOnly !== undefined) {
-    const y = candidates.filter((c) => Math.floor(c.ageMonths / 12) === age.yearsOnly);
+    const y = candidates.filter((c) => c.ageMonths !== undefined && Math.floor(c.ageMonths / 12) === age.yearsOnly);
     if (y.length === 1) return y[0];
   }
   if (age?.months !== undefined) {
-    const near = candidates.filter((c) => Math.abs(c.ageMonths - age.months!) <= 3);
+    const near = candidates.filter((c) => c.ageMonths !== undefined && Math.abs(c.ageMonths - age.months!) <= 3);
     if (near.length === 1) return near[0];
   }
   const t = text.normalize('NFC');
   // "chhoti wali", "badi wali": by who is younger, when their ages differ.
-  const byAge = [...candidates].sort((a, b) => a.ageMonths - b.ageMonths);
+  const byAge = candidates.filter((c) => c.ageMonths !== undefined).sort((a, b) => a.ageMonths! - b.ageMonths!);
   if (byAge.length > 1 && byAge[0].ageMonths !== byAge[byAge.length - 1].ageMonths) {
     if (/(छोट[ीाे]|\bchh?ot[iae]\b|\b(younger|youngest|small|smaller|little)\b)/i.test(t)) return byAge[0];
     if (/(बड़[ीाे]|बड[ीाे]|\bba[dr][iae]\b|\b(older|oldest|elder|big|bigger)\b)/i.test(t)) return byAge[byAge.length - 1];

@@ -28,8 +28,11 @@ function lmsAt(table: Lms[], cm: number): { l: number; m: number; s: number } | 
 const weightAt = (x: { l: number; m: number; s: number }, z: number) => x.m * Math.pow(1 + x.l * x.s * z, 1 / x.l);
 
 /** Under 24 months WHO measures lying length; from 24 months, standing height. */
-export function assess(sex: 'F' | 'M', ageMonths: number, kg: number, cm: number): Assessment | null {
-  const table = (ageMonths < 24 ? WFL : WFH)[sex];
+/** Lying length under two years; when the age is not known, WHO's field rule: lying under 87 cm. */
+export const lyingDown = (ageMonths: number | undefined, cm: number) => (ageMonths === undefined ? cm < 87 : ageMonths < 24);
+
+export function assess(sex: 'F' | 'M', ageMonths: number | undefined, kg: number, cm: number): Assessment | null {
+  const table = (lyingDown(ageMonths, cm) ? WFL : WFH)[sex];
   const x = lmsAt(table, cm);
   if (!x) return null;
   const z = (Math.pow(kg / x.m, x.l) - 1) / (x.l * x.s);
@@ -49,20 +52,26 @@ export type Check = { ok: true } | { ok: false; reason: 'range' | 'jump'; last?:
 export function possible(child: Child | undefined, field: 'weight' | 'height', v: number): boolean {
   if (field === 'weight') {
     if (!(v >= 1.5 && v <= 30)) return false;
-    return !child || (v >= child.last.weight * 0.6 && v <= child.last.weight * 1.6);
+    const w = child?.last.weight;
+    return w === undefined || (v >= w * 0.6 && v <= w * 1.6);
   }
   if (!(v >= 40 && v <= 130)) return false;
-  return !child || (v >= child.last.height - 15 && v <= child.last.height + 20);
+  const h = child?.last.height;
+  return h === undefined || (v >= h - 15 && v <= h + 20);
 }
 
 export function checkValue(child: Child, field: 'weight' | 'height', v: number): Check {
   if (field === 'weight') {
     if (v < 2 || v > 25) return { ok: false, reason: 'range', last: child.last.weight };
-    const d = Math.abs(v - child.last.weight);
-    if (d > 1 || d / child.last.weight > 0.1) return { ok: false, reason: 'jump', last: child.last.weight };
+    const w = child.last.weight;
+    if (w === undefined) return { ok: true };
+    const d = Math.abs(v - w);
+    if (d > 1 || d / w > 0.1) return { ok: false, reason: 'jump', last: child.last.weight };
     return { ok: true };
   }
   if (v < 45 || v > 120) return { ok: false, reason: 'range', last: child.last.height };
-  if (v < child.last.height - 1 || v > child.last.height + 4) return { ok: false, reason: 'jump', last: child.last.height };
+  const h = child.last.height;
+  if (h === undefined) return { ok: true };
+  if (v < h - 1 || v > h + 4) return { ok: false, reason: 'jump', last: child.last.height };
   return { ok: true };
 }

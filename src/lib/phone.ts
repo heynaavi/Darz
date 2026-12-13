@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { store, type Rec } from './store';
 import type { View } from '../types';
 import { setCloudVoice, setCloudEars } from './speech';
+import { ROSTER } from '../data/roster';
 
 export interface LiveCall { id: string; channel: 'phone' | 'test'; heard: string; said: string; childId?: string; at: number; read?: string }
 
@@ -69,7 +70,7 @@ export async function secondRead(text: string, view: View, last = '', guesses: s
   try {
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), 7000);
-    const r = await fetch('/api/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, view, last, guesses, notes }), signal: ctl.signal });
+    const r = await fetch('/api/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, view, last, guesses, notes, added: ROSTER.filter((c) => c.added).slice(0, 60) }), signal: ctl.signal });
     clearTimeout(t);
     if (!r.ok) return text;
     const j = (await r.json()) as { text: string | null };

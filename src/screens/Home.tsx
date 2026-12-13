@@ -5,7 +5,7 @@ import { useStore, todays, todayHi, today as todayKey } from '../lib/store';
 import { ZONES } from '../lib/zones';
 import { showAge, fmt } from '../lib/numbers';
 import { speak, newToken, cancelVoice } from '../lib/speech';
-import { t, nm, ageL, dateL } from '../lib/tx';
+import { t, nm, ageL, dateL, aboutL } from '../lib/tx';
 import { dayOf } from '../lib/progress';
 import { ChildFace, WorkerFace, Icon, Orb, useScreenIn } from '../ui/bits';
 
@@ -113,7 +113,7 @@ export function Home({ toast, onSpeak, onChild, onDone, onProfile, onSummary, on
               <span className="face-ring"><ChildFace id={next.id} sex={next.sex} size={64} /></span>
               <span style={{ flex: 1 }}>
                 <span style={{ display: 'block', fontSize: 28, fontWeight: 800, lineHeight: 1.2 }}>{nm(next)}</span>
-                <span className="sub" style={{ display: 'block' }}>{ageL(next.ageMonths)} · {t('पिछली बार')} {fmt(next.last.weight)} {t('किलो')}, {fmt(next.last.height)} {t('सेमी')}</span>
+                <span className="sub" style={{ display: 'block' }}>{aboutL(next)}</span>
               </span>
             </span>
             <span className="heroask"><Icon name="mic" size={20} weight={2.2} />{t('तौलकर वज़न और लंबाई बोलिए')}</span>
@@ -127,7 +127,7 @@ export function Home({ toast, onSpeak, onChild, onDone, onProfile, onSummary, on
                 <ChildFace id={c.id} sex={c.sex} size={42} />
                 <span style={{ flex: 1 }}>
                   <span className="name" style={{ display: 'block' }}>{nm(c)}</span>
-                  <span className="sub" style={{ display: 'block' }}>{ageL(c.ageMonths)} · {t('पिछली बार')} {fmt(c.last.weight)} {t('किलो')}</span>
+                  <span className="sub" style={{ display: 'block' }}>{aboutL(c, false)}</span>
                 </span>
               </button>
             ))}

@@ -89,8 +89,8 @@ export function Listen({ purpose, draft, feed, onText, onCancel, setSink }: {
 
   // Each number beside last month's, as she speaks: a change a month cannot explain shows in amber at once.
   const versus = (f: Field, v?: number) => {
-    if (v === undefined || !seen.kid) return undefined;
-    const d = Math.round((v - seen.kid.last[f]) * (f === 'weight' ? 1000 : 10)) / (f === 'weight' ? 1000 : 10);
+    if (v === undefined || !seen.kid || seen.kid.last[f] === undefined) return undefined;
+    const d = Math.round((v - seen.kid.last[f]!) * (f === 'weight' ? 1000 : 10)) / (f === 'weight' ? 1000 : 10);
     const ok = checkValue(seen.kid, f, v).ok;
     const unit = f === 'weight' ? t('किलो') : t('सेमी');
     return { ok, text: `${t('पिछली बार')} ${fmt(seen.kid.last[f])} ${unit}${d === 0 ? '' : ` · ${d > 0 ? '+' : '−'}${fmt(Math.abs(d))}`}` };

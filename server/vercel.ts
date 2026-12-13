@@ -10,6 +10,7 @@ import { voice } from './voice';
 import { hear, MAX_CLIP } from './hear';
 import { understood, contextFor, canonical } from '../src/lib/reader';
 import type { View } from '../src/types';
+import { ROSTER, cleanChild, type Child } from '../src/data/roster';
 
 type Req = IncomingMessage & { body?: unknown };
 
@@ -37,7 +38,7 @@ async function bodyOf(req: Req): Promise<Record<string, unknown>> {
   if (req.body && typeof req.body === 'object') return req.body as Record<string, unknown>;
   if (typeof req.body === 'string') return JSON.parse(req.body);
   let raw = '';
-  for await (const chunk of req) { raw += chunk; if (raw.length > 20_000) break; }
+  for await (const chunk of req) { raw += chunk; if (raw.length > 40_000) break; }
   return raw ? JSON.parse(raw) : {};
 }
 
@@ -50,6 +51,9 @@ export function status(_req: Req, res: ServerResponse) {
   json(res, 200, { records: [], calls: [], still: true, reader: state(), voice: voiceState(), hear: hearState() });
 }
 
+/** The centre's list plus the children the worker added on her phone, as she sent them. */
+const withAdded = (x: unknown): Child[] => [...ROSTER, ...(Array.isArray(x) ? x.slice(0, 60).map(cleanChild).filter((c): c is Child => !!c) : [])];
+
 /** A short list of short strings from the request, whatever was sent. */
 const strings = (x: unknown, n: number): string[] => (Array.isArray(x) ? x.filter((s): s is string => typeof s === 'string').map((s) => s.slice(0, 200)).slice(0, n) : []);
 
@@ -61,9 +65,10 @@ export async function read(req: Req, res: ServerResponse) {
   const text = String(body.text || '').slice(0, 300);
   const view = body.view as View | undefined;
   if (!text.trim() || !view || typeof view.name !== 'string') return json(res, 400, { error: 'text and view are needed' });
-  if (understood(view, text)) return json(res, 200, { text: null });
-  const reading = await reader.read(contextFor(view, text, String(body.last || '').slice(0, 300), undefined, strings(body.guesses, 4), strings(body.notes, 6)));
-  json(res, 200, { text: reading ? canonical(reading, view, undefined, text) : null });
+  const roster = withAdded(body.added);
+  if (understood(view, text, roster)) return json(res, 200, { text: null });
+  const reading = await reader.read(contextFor(view, text, String(body.last || '').slice(0, 300), roster, strings(body.guesses, 4), strings(body.notes, 6)));
+  json(res, 200, { text: reading ? canonical(reading, view, roster, text) : null });
 }
 
 /** One spoken line as MP3 in the natural voice. 204 when it is off, so the app uses the phone's voice. */
@@ -85,8 +90,21 @@ export async function hearClip(req: Req, res: ServerResponse) {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const c of req) { size += (c as Buffer).length; if (size > MAX_CLIP) return json(res, 413, { error: 'too long' }); chunks.push(c as Buffer); }
-  const lang = new URL(req.url || '/', 'http://x').searchParams.get('lang') || 'hi';
-  const out = await hear.clip(Buffer.concat(chunks), String(req.headers['content-type'] || ''), lang);
+  const q = new URL(req.url || '/', 'http://x').searchParams;
+  const lang = q.get('lang') || 'hi';
+  const names = (q.get('names') || '').split('|').filter(Boolean);
+  const out = await hear.clip(Buffer.concat(chunks), String(req.headers['content-type'] || ''), lang, names);
   if (!out) { res.statusCode = 204; res.setHeader('X-Darz-Hear', hear.on ? 'failed' : 'off'); return res.end(); }
   json(res, 200, out);
+}
+
+/** The children in a list she said or typed at once. {children: null} when the reader is off: the app then splits names itself. */
+export async function listChildren(req: Req, res: ServerResponse) {
+  if (req.method !== 'POST') return json(res, 405, { error: 'POST only' });
+  if (!reader.on || !allowRead()) return json(res, 200, { children: null });
+  let body: Record<string, unknown>;
+  try { body = await bodyOf(req); } catch { return json(res, 400, { error: 'bad json' }); }
+  const text = String(body.text || '').slice(0, 4000);
+  if (!text.trim()) return json(res, 400, { error: 'text is needed' });
+  json(res, 200, { children: await reader.children(text) });
 }

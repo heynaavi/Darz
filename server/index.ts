@@ -9,7 +9,7 @@ import { mkdirSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { WebSocketServer, WebSocket } from 'ws';
 import { Call, type CallStore } from '../src/lib/call';
-import { ROSTER } from '../src/data/roster';
+import { ROSTER, cleanChild, type Child } from '../src/data/roster';
 import type { Rec } from '../src/lib/store';
 import { reader } from './claude';
 import { voice as tts } from './voice';
@@ -227,8 +227,10 @@ const server = createServer(async (req, res) => {
       const chunks: Buffer[] = [];
       let size = 0;
       for await (const c of req) { size += (c as Buffer).length; if (size > MAX_CLIP) return send(res, 413, JSON.stringify({ error: 'too long' })); chunks.push(c as Buffer); }
-      const lang = new URL(req.url || '/', 'http://x').searchParams.get('lang') || 'hi';
-      const out = await hear.clip(Buffer.concat(chunks), String(req.headers['content-type'] || ''), lang);
+      const q = new URL(req.url || '/', 'http://x').searchParams;
+      const lang = q.get('lang') || 'hi';
+      const names = (q.get('names') || '').split('|').filter(Boolean);
+      const out = await hear.clip(Buffer.concat(chunks), String(req.headers['content-type'] || ''), lang, names);
       if (!out) { res.writeHead(204, { 'X-Darz-Hear': hear.on ? 'failed' : 'off' }); return res.end(); }
       return send(res, 200, JSON.stringify(out));
     }
@@ -244,15 +246,25 @@ const server = createServer(async (req, res) => {
     // The app's own second read: the same question the phone line asks, for a sentence typed or spoken in the browser.
     if (path === '/api/read' && req.method === 'POST') {
       if (!reader.on || !allowRead()) return send(res, 200, JSON.stringify({ text: null }));
-      let body: { text?: string; view?: View; last?: string; guesses?: unknown; notes?: unknown };
+      let body: { text?: string; view?: View; last?: string; guesses?: unknown; notes?: unknown; added?: unknown };
       try { body = JSON.parse(await readBody(req)); } catch { return send(res, 400, JSON.stringify({ error: 'bad json' })); }
       const text = String(body.text || '').slice(0, 300);
       const view = body.view;
       if (!text.trim() || !view || typeof view.name !== 'string') return send(res, 400, JSON.stringify({ error: 'text and view are needed' }));
-      if (understood(view, text)) return send(res, 200, JSON.stringify({ text: null }));
+      const roster: Child[] = [...ROSTER, ...(Array.isArray(body.added) ? body.added.slice(0, 60).map(cleanChild).filter((c): c is Child => !!c) : [])];
+      if (understood(view, text, roster)) return send(res, 200, JSON.stringify({ text: null }));
       const list = (x: unknown, n: number) => (Array.isArray(x) ? x.filter((s): s is string => typeof s === 'string').map((s) => s.slice(0, 200)).slice(0, n) : []);
-      const reading = await reader.read(contextFor(view, text, String(body.last || '').slice(0, 300), undefined, list(body.guesses, 4), list(body.notes, 6)));
-      return send(res, 200, JSON.stringify({ text: reading ? canonical(reading, view, undefined, text) : null }));
+      const reading = await reader.read(contextFor(view, text, String(body.last || '').slice(0, 300), roster, list(body.guesses, 4), list(body.notes, 6)));
+      return send(res, 200, JSON.stringify({ text: reading ? canonical(reading, view, roster, text) : null }));
+    }
+    // The children in a list she said or typed at once. {children: null} when the reader is off: the app then splits names itself.
+    if (path === '/api/children' && req.method === 'POST') {
+      if (!reader.on || !allowRead()) return send(res, 200, JSON.stringify({ children: null }));
+      let body: { text?: string };
+      try { body = JSON.parse(await readBody(req)); } catch { return send(res, 400, JSON.stringify({ error: 'bad json' })); }
+      const text = String(body.text || '').slice(0, 4000);
+      if (!text.trim()) return send(res, 400, JSON.stringify({ error: 'text is needed' }));
+      return send(res, 200, JSON.stringify({ children: await reader.children(text) }));
     }
     // "Reset today's records" in the evaluator panel: clears today's records here too, so a demo starts clean.
     if (path === '/api/reset' && req.method === 'POST') {

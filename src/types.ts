@@ -32,6 +32,7 @@ export type View =
   | { name: 'result'; childId: string }
   | { name: 'summary' }
   | { name: 'form' }
-  | { name: 'profile' };
+  | { name: 'profile' }
+  | { name: 'children' };
 
 export type Sink = (text: string) => void;

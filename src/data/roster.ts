@@ -15,8 +15,12 @@ export interface Child {
   /** Other ways the first name is heard or typed. */
   alias?: string[];
   sex: 'F' | 'M';
-  ageMonths: number;
-  last: { weight: number; height: number };
+  /** Unknown for a child she added by name only. */
+  ageMonths?: number;
+  /** Last month's numbers. A child she added herself may come with neither, or only one. */
+  last: { weight?: number; height?: number };
+  /** Added by the worker on her phone, not from the centre's list. */
+  added?: boolean;
 }
 
 export const ROSTER: Child[] = [
@@ -37,3 +41,25 @@ export const ROSTER: Child[] = [
 export const WORKER = { nameHi: 'सुनीता देवी', callHi: 'सुनीता दीदी', callEn: 'Sunita', centreHi: 'रामपुर 2', centreEn: 'Rampur 2' };
 
 export const childById = (id: string) => ROSTER.find((c) => c.id === id)!;
+
+/** The centre's list plus the children she added on this phone. Changed in place, so every screen sees them. */
+export function setAdded(list: Child[]) {
+  for (let i = ROSTER.length - 1; i >= 0; i--) if (ROSTER[i].added) ROSTER.splice(i, 1);
+  ROSTER.push(...list.map((c) => ({ ...c, added: true })));
+}
+
+/** A child as the server accepts it from the phone: only known fields, cut to size. Null if unusable. */
+export function cleanChild(x: unknown): Child | null {
+  if (!x || typeof x !== 'object') return null;
+  const o = x as Record<string, unknown>;
+  const str = (v: unknown, n: number) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
+  const num = (v: unknown, lo: number, hi: number) => (typeof v === 'number' && v >= lo && v <= hi ? v : undefined);
+  const id = str(o.id, 40), nameHi = str(o.nameHi, 60), nameEn = str(o.nameEn, 60);
+  if (!id || !(nameHi || nameEn) || (o.sex !== 'F' && o.sex !== 'M')) return null;
+  const last = (o.last && typeof o.last === 'object' ? o.last : {}) as Record<string, unknown>;
+  return {
+    id, nameHi: nameHi || nameEn, nameEn: nameEn || nameHi, sex: o.sex, added: true,
+    ageMonths: num(o.ageMonths, 0, 72),
+    last: { weight: num(last.weight, 1.5, 30), height: num(last.height, 40, 130) },
+  };
+}

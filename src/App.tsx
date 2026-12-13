@@ -14,6 +14,7 @@ import { Result } from './screens/Result';
 import { WhichChild, CheckValue } from './screens/Repair';
 import { Summary, FormView } from './screens/Summary';
 import { Profile } from './screens/Profile';
+import { AddChildren } from './screens/AddChildren';
 import { Panel } from './ui/Panel';
 import { understood } from './lib/reader';
 import { secondRead } from './lib/phone';
@@ -140,7 +141,10 @@ export default function App() {
       screen = <FormView onBack={() => go({ name: 'summary' })} />;
       break;
     case 'profile':
-      screen = <Profile onBack={() => go({ name: 'home' })} />;
+      screen = <Profile onBack={() => go({ name: 'home' })} onChildren={() => go({ name: 'children' })} />;
+      break;
+    case 'children':
+      screen = <AddChildren setSink={setSink} onBack={() => go({ name: 'profile' })} />;
       break;
   }
 

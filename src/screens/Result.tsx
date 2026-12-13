@@ -11,6 +11,7 @@ import { ZONES } from '../lib/zones';
 import { gainLine, resultLine } from '../lib/say';
 import { listen, speak, beep, buzz, canListen, newToken, live, cancelVoice, hush, prefetchVoice } from '../lib/speech';
 import { ChildFace, Icon, Orb, reduceMotion, useScreenIn } from '../ui/bits';
+import { lyingDown } from '../lib/growth';
 import { t, nm, gainL, whoL, fromL, fineFromL } from '../lib/tx';
 import type { Sink } from '../types';
 
@@ -29,7 +30,7 @@ export function Result({ childId, onNext, onDone, onVisit, setSink }: {
   const [mode, setMode] = useState<'speaking' | 'listening' | 'idle'>('speaking');
   const [loud, setLoud] = useState(false);
   const first = child.nameHi.split(' ')[0];
-  const gain = Math.round((rec.weight - child.last.weight) * 1000);
+  const gain = child.last.weight === undefined ? undefined : Math.round((rec.weight - child.last.weight) * 1000);
 
   // The bar is drawn from this child's own WHO lines, not fixed numbers.
   const lo = rec.sd3 - 1.2;
@@ -103,9 +104,11 @@ export function Result({ childId, onNext, onDone, onVisit, setSink }: {
           </div>
           <h1 data-in style={{ marginTop: 10, fontSize: 46, fontWeight: 800, lineHeight: 1.18, letterSpacing: '-0.01em', color: z.deep }}>{t(z.headline)}</h1>
           <div data-in style={{ fontSize: 18, fontWeight: 600, color: '#3A3D44' }}>{fmt(rec.weight)} {t('किलो')} · {fmt(rec.height)} {t('सेमी')}</div>
-          <span data-in className="gain" style={gain > 0 ? { background: ZONES.green.tint, color: ZONES.green.deep } : { background: ZONES.yellow.tint, color: ZONES.yellow.deep }}>
-            {gainL(gain)}
-          </span>
+          {gain !== undefined && (
+            <span data-in className="gain" style={gain > 0 ? { background: ZONES.green.tint, color: ZONES.green.deep } : { background: ZONES.yellow.tint, color: ZONES.yellow.deep }}>
+              {gainL(gain)}
+            </span>
+          )}
         </div>
 
         <div className="pad" data-in style={{ paddingTop: 24 }}>
@@ -124,7 +127,7 @@ export function Result({ childId, onNext, onDone, onVisit, setSink }: {
             <span>{fineFromL(rec.sd2.toFixed(1))}</span>
           </div>
           <p className="muted" style={{ marginTop: 10, fontSize: 15, lineHeight: 1.45 }}>
-            {whoL(fmt(rec.height), child.ageMonths < 24, child.sex === 'F', rec.sd3.toFixed(1), rec.sd2.toFixed(1))}
+            {whoL(fmt(rec.height), lyingDown(child.ageMonths, rec.height), child.sex === 'F', rec.sd3.toFixed(1), rec.sd2.toFixed(1))}
           </p>
         </div>
 

@@ -116,7 +116,7 @@ describe('growth zones against the WHO table', () => {
     expect(assess('M', 12, 8.9, 74.5)!.zone).toBe('green');
   });
   it('every seeded child has a zone last month', () => {
-    for (const c of ROSTER) expect(assess(c.sex, c.ageMonths, c.last.weight, c.last.height)).not.toBeNull();
+    for (const c of ROSTER) expect(assess(c.sex, c.ageMonths, c.last.weight!, c.last.height!)).not.toBeNull();
   });
 });
 
@@ -155,7 +155,7 @@ describe('choosing between the recogniser\'s guesses', () => {
 describe('sample children', () => {
   it('every child has a believable last visit by the WHO tables', () => {
     for (const c of ROSTER) {
-      const a = assess(c.sex, c.ageMonths, c.last.weight, c.last.height);
+      const a = assess(c.sex, c.ageMonths, c.last.weight!, c.last.height!);
       expect(a, c.nameEn).not.toBeNull();
       expect(a!.z, c.nameEn).toBeGreaterThan(-3);
       expect(a!.z, c.nameEn).toBeLessThan(0.5);

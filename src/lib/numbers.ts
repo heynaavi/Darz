@@ -85,7 +85,8 @@ export function showAge(months: number): string {
   return parts.join(' ') || 'नवजात';
 }
 
-export function fmt(n: number): string {
+export function fmt(n: number | undefined): string {
+  if (n === undefined || !Number.isFinite(n)) return '—';
   return (Math.round(n * 100) / 100).toString();
 }
 

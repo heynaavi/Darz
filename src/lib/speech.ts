@@ -3,6 +3,7 @@
 // Speaking: a natural voice from the Darz server when it has one (Amazon Polly), else the phone's own voice.
 
 import { localeOf, type Lang } from './lang';
+import { ROSTER } from '../data/roster';
 
 let token = 0;
 let currentRec: any = null;
@@ -56,8 +57,8 @@ export const takeGuesses = (): string[] => { const g = lastGuesses; lastGuesses 
  * Listen once. `onWait` is called when she has finished and the words are being worked out
  * (only with Deepgram, where that takes about a second).
  */
-export function listen(onInterim: (t: string) => void, onSound?: (on: boolean) => void, maxMs = 20000, choose?: Chooser, onWait?: () => void): ListenHandle {
-  if (cloudEars()) return listenCloud(onInterim, onSound, maxMs, onWait);
+export function listen(onInterim: (t: string) => void, onSound?: (on: boolean) => void, maxMs = 20000, choose?: Chooser, onWait?: () => void, quietMs = 1300): ListenHandle {
+  if (cloudEars()) return listenCloud(onInterim, onSound, maxMs, onWait, quietMs);
   const Ctor = SR();
   if (!Ctor) return { done: Promise.resolve({ text: '', error: 'other', code: 'unsupported' }), stop() {} };
   let rec: any = null;
@@ -157,9 +158,9 @@ const RECORD_TYPES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audi
 
 /**
  * Record one reply and have Deepgram hear it. The recording ends on its own when she stops
- * talking (1.3 s of quiet after speech), when nothing is said for 7 s, or at maxMs.
+ * talking (quietMs of quiet after speech, 1.3 s by default), when nothing is said for 7 s, or at maxMs.
  */
-function listenCloud(onInterim: (t: string) => void, onSound?: (on: boolean) => void, maxMs = 20000, onWait?: () => void): ListenHandle {
+function listenCloud(onInterim: (t: string) => void, onSound?: (on: boolean) => void, maxMs = 20000, onWait?: () => void, quietMs = 1300): ListenHandle {
   const began = Date.now();
   let end: (upload: boolean) => void = () => undefined;
   let quit = false;
@@ -227,7 +228,7 @@ function listenCloud(onInterim: (t: string) => void, onSound?: (on: boolean) => 
           onWait?.();
           const blob = new Blob(chunks, { type: rec.mimeType || type || 'audio/webm' });
           try {
-            const r = await fetch(`/api/hear?lang=${speechLang}`, { method: 'POST', body: blob, headers: { 'Content-Type': blob.type.split(';')[0] }, signal: AbortSignal.timeout(12000) });
+            const r = await fetch(`/api/hear?lang=${speechLang}&names=${encodeURIComponent(ROSTER.filter((c) => c.added).slice(0, 40).map((c) => (speechLang === 'en' ? c.nameEn : c.nameHi)).join('|'))}`, { method: 'POST', body: blob, headers: { 'Content-Type': blob.type.split(';')[0] }, signal: AbortSignal.timeout(12000) });
             if (quit) return finish({ text: '', code: 'aborted' });
             if (r.status !== 200) { ears = false; return finish({ text: '', error: 'no-speech', code: `hear-${r.status}` }); }
             const { text } = (await r.json()) as { text: string };
@@ -264,7 +265,7 @@ function listenCloud(onInterim: (t: string) => void, onSound?: (on: boolean) => 
           if (rms < noise * 3) noise = noise * 0.9 + rms * 0.1;
           if (loud && now - lastVoice > 300) { loud = false; onSound?.(false); }
         }
-        if (spoke && now - lastVoice > 1300) end(true);
+        if (spoke && now - lastVoice > quietMs) end(true);
         else if (!spoke && now - t0 > 7000) end(true);
       }, 50);
     })();

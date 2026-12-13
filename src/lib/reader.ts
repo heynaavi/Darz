@@ -6,7 +6,7 @@
 // match, the same last-month check and the same read-back. Nothing is saved until she says yes.
 //
 // This file is the half that needs no network, so the tests cover it. The call to Claude is in server/claude.ts.
-import { ROSTER, childById, type Child } from '../data/roster';
+import { ROSTER, type Child } from '../data/roster';
 import { parseUtterance } from './parse';
 import { matchChild, pickCandidate } from './match';
 import { tokenize, rk, dk } from './text';
@@ -37,7 +37,7 @@ export interface ReadContext {
   /** Numbers already taken for this child in this visit, if any. */
   so_far: { weight_kg?: number; height_cm?: number } | null;
   /** Her list, with last month's numbers: what a reading can be weighed against. */
-  children: { id: string; name: string; name_hindi: string; age_months: number; last_weight_kg: number; last_height_cm: number }[];
+  children: { id: string; name: string; name_hindi: string; age_months?: number; last_weight_kg?: number; last_height_cm?: number }[];
 }
 
 /** A greeting, or "what do I say?". Answered with an example, never counted as a wrong name. */
@@ -118,7 +118,7 @@ function rulesGetIt(view: View, text: string, roster: Child[]): boolean {
       return parseUtterance(t, view.purpose)[view.purpose] !== undefined || (p.neg && named);
     }
     case 'which':
-      return !!pickCandidate(t, (view.draft.candidates || []).map(childById), ageOf(p));
+      return !!pickCandidate(t, (view.draft.candidates || []).map((id) => roster.find((c) => c.id === id)).filter((c): c is Child => !!c), ageOf(p));
     case 'check':
       return parseUtterance(t, view.field)[view.field] !== undefined || (p.neg && named) || !!p.keep || (p.yes && !p.neg);
     case 'confirm':
@@ -145,7 +145,7 @@ const WAITING: Record<string, string> = {
 export function contextFor(view: View, heard: string, lastLine: string, roster: Child[] = ROSTER, alsoHeard: string[] = [], notes: string[] = []): ReadContext {
   const draft = 'draft' in view ? view.draft : undefined;
   const stage = view.name === 'listen' ? view.purpose : view.name === 'check' ? `check` : view.name;
-  const pool = view.name === 'which' && draft?.candidates?.length ? draft.candidates.map(childById) : roster;
+  const pool = view.name === 'which' && draft?.candidates?.length ? draft.candidates.map((id) => roster.find((c) => c.id === id)).filter((c): c is Child => !!c) : roster;
   return {
     heard,
     ...(alsoHeard.length ? { also_heard: alsoHeard.slice(0, 4) } : {}),

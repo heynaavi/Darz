@@ -3,7 +3,7 @@
 import { store } from './store';
 import type { Child } from '../data/roster';
 import { firstIn, nameIn, type Lang } from './lang';
-import { showAge } from './numbers';
+import { showAge, fmt } from './numbers';
 
 const D: Record<string, [mr: string, en: string]> = {
   'नमस्ते': ['नमस्कार', 'Hello'],
@@ -156,13 +156,37 @@ const D: Record<string, [mr: string, en: string]> = {
   'पक्का करेंगे': ['खात्री करू', 'will check'],
   'दर्ज की आवाज़': ['दर्जचा आवाज', 'Darz’s voice'],
   'पिछली बार की बातें': ['मागच्या वेळच्या नोंदी', 'Notes from before'],
+  'नया बच्चा': ['नवीन बाळ', 'new child'],
+  'बच्चे जोड़ें': ['मुलं जोडा', 'Add children'],
+  'एक साथ कई बच्चे, बोलकर या लिखकर': ['एकाच वेळी अनेक मुलं, बोलून किंवा लिहून', 'Many at once, by voice or typing'],
+  'एक साथ कई, बोलकर या लिखकर': ['एकाच वेळी अनेक, बोलून किंवा लिहून', 'Many at once, by voice or typing'],
+  'आपके जोड़े हुए': ['तुम्ही जोडलेली', 'added by you'],
+  'आपके जोड़े हुए बच्चे': ['तुम्ही जोडलेली मुलं', 'Children you added'],
+  'सिर्फ़ नाम': ['फक्त नावं', 'Names only'],
+  'नाम और जानकारी': ['नाव आणि माहिती', 'Names and details'],
+  'जैसे: “सुनीता, राजू, आरती”': ['जसं: “सुनीता, राजू, आरती”', 'Like: “Sunita, Raju, Aarti”'],
+  'जैसे: “सुनीता, 2 साल की लड़की, 10 किलो, 80 सेमी”': ['जसं: “सुनीता, 2 वर्षांची मुलगी, 10 किलो, 80 सेमी”', 'Like: “Sunita, 2-year-old girl, 10 kg, 80 cm”'],
+  'बच्चे जोड़ दिए': ['मुलं जोडली', 'children added'],
+  'नाम से अंदाज़ा': ['नावावरून अंदाज', 'guessed from name'],
+  'साल': ['वर्षं', 'yrs'],
+  'महीने': ['महिने', 'mo'],
+  'हटाएँ': ['काढा', 'Remove'],
+  'पहले से सूची में है, फिर से नहीं जुड़ेगा': ['आधीच यादीत आहे, पुन्हा जोडलं जाणार नाही', 'Already on the list, will not be added again'],
+  'या लिखिए': ['किंवा लिहा', 'Or type'],
+  'एक लाइन में एक नाम': ['एका ओळीत एक नाव', 'One name per line'],
+  'एक लाइन में एक बच्चा: नाम, उम्र, लड़का/लड़की, वज़न, लंबाई': ['एका ओळीत एक बाळ: नाव, वय, मुलगा/मुलगी, वजन, उंची', 'One child per line: name, age, boy/girl, weight, height'],
+  'पढ़ें': ['वाचा', 'Read'],
+  'पहले से सूची में हैं': ['आधीच यादीत आहेत', 'already on the list'],
+  'सूची से हटा दें?': ['यादीतून काढू?', 'remove from the list?'],
+  'और बोलिए': ['आणखी सांगा', 'Say more'],
+  'बोलिए': ['सांगा', 'Speak'],
+  'जोड़ें': ['जोडा', 'Add'],
   'यह हो नहीं सकता, फिर बोलिए': ['हे असू शकत नाही, पुन्हा सांगा', 'can’t be right, say it again'],
   'बच्चे के बारे में कुछ जोड़ें': ['बाळाबद्दल काही जोडा', 'Add a note about the child'],
   'जैसे: “खाना कम खा रहा है”': ['उदा: “कमी जेवतोय”', 'Like: “not eating well”'],
   'सबसे साफ़ · इंटरनेट से': ['सर्वात स्पष्ट · इंटरनेटवरून', 'Clearest · uses internet'],
   'फ़ोन की आवाज़ · बिना इंटरनेट': ['फोनचा आवाज · इंटरनेटशिवाय', 'Phone’s voice · works offline'],
   'पिछले महीने से बहुत अलग है। सही है तो “हाँ” कहिए, नहीं तो सही नंबर बोलिए।': ['मागच्या महिन्यापेक्षा खूप वेगळं आहे. बरोबर असेल तर “हो” म्हणा, नाहीतर बरोबर आकडा सांगा.', 'Very different from last month. Say “yes” if it is right, or say the correct number.'],
-  'हटाएँ': ['काढा', 'Remove'],
   'आज के सभी रिकॉर्ड मिटा दें?': ['आजच्या सगळ्या नोंदी पुसायच्या?', "Clear all of today's records?"],
 };
 
@@ -174,7 +198,8 @@ export const t = (hi: string): string => tx(lang(), hi);
 export const nm = (c: Child): string => nameIn(lang(), c);
 export const firstNm = (c: Child): string => firstIn(lang(), c);
 /** "2 साल 3 महीने", "2 वर्षं 3 महिने", "2 y 3 m". */
-export function ageL(months: number): string {
+export function ageL(months: number | undefined): string {
+  if (months === undefined) return '';
   const l = lang();
   if (l === 'hi') return showAge(months);
   const y = Math.floor(months / 12);
@@ -217,10 +242,25 @@ export function dateL(hi: string, daysAhead = 0, weekday = true): string {
   return new Date(Date.now() + daysAhead * 86400000).toLocaleDateString(l === 'mr' ? 'mr-IN' : 'en-IN', { ...(weekday ? { weekday: 'long' as const } : {}), day: 'numeric', month: 'long' });
 }
 /** The age-and-sex tag that tells two children of one name apart: "2 साल वाली", "2 वर्षांची", "the 2-year-old girl". */
-export function tagL(months: number, sex: 'M' | 'F', hi: string): string {
+export function tagL(months: number | undefined, sex: 'M' | 'F', hi: string): string {
   const l = lang();
   if (l === 'hi') return hi;
+  if (months === undefined) return l === 'en' ? `the ${sex === 'F' ? 'girl' : 'boy'}` : sex === 'F' ? 'मुलगी' : 'मुलगा';
   const y = months >= 12; const n = y ? Math.floor(months / 12) : months;
   if (l === 'en') return `the ${n}-${y ? 'year' : 'month'}-old ${sex === 'F' ? 'girl' : 'boy'}`;
   return `${n} ${y ? (n === 1 ? 'वर्षाच' : 'वर्षांच') : (n === 1 ? 'महिन्याच' : 'महिन्यांच')}${sex === 'F' ? 'ी' : 'ा'}`;
+}
+
+/** "2 साल 3 महीने · पिछली बार 8.9 किलो, 84 सेमी", or as much of it as is known; "नया बच्चा" for a child with nothing yet. */
+export function aboutL(c: Child, withHeight = true): string {
+  const parts: string[] = [];
+  const age = ageL(c.ageMonths);
+  if (age) parts.push(age);
+  const w = c.last.weight, h = c.last.height;
+  if (w !== undefined || h !== undefined) {
+    const nums = [w !== undefined ? `${fmt(w)} ${t('किलो')}` : '', withHeight && h !== undefined ? `${fmt(h)} ${t('सेमी')}` : ''].filter(Boolean).join(', ');
+    if (nums) parts.push(`${t('पिछली बार')} ${nums}`);
+  }
+  if (!parts.length || (c.added && w === undefined)) parts.push(t('नया बच्चा'));
+  return parts.join(' · ');
 }
